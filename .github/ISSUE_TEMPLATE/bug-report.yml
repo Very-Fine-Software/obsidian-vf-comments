@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in VF Comments doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time. The more of this you can fill in, the faster it gets fixed.
+  - type: input
+    id: plugin-version
+    attributes:
+      label: VF Comments version
+      description: Settings → Community plugins, or the version in `manifest.json`.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: obsidian-version
+    attributes:
+      label: Obsidian version
+      description: Settings → General.
+      placeholder: "1.15.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - iOS / iPadOS
+        - Android
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: From a fresh note if you can.
+      placeholder: |
+        1. Select a word in a note
+        2. Run "Comment: new comment on the selection"
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: The comment file, if it's involved
+      description: The `.md` file under `vfcomments/`, with anything private taken out.
+      render: markdown
+  - type: textarea
+    id: console
+    attributes:
+      label: Errors from the developer console, if any
+      description: View → Toggle Developer Tools → Console.
+      render: text

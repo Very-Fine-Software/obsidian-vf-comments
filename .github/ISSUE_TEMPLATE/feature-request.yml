@@ -1,0 +1,26 @@
+name: Feature request
+description: An idea for VF Comments or the comment format.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What were you trying to do?
+      description: The situation, not only the feature. "I wanted to see every comment waiting on me across the vault" beats "add a global list".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+  - type: dropdown
+    id: area
+    attributes:
+      label: Is this about the plugin or the format?
+      description: The format (SPEC.md) changes slowly and carefully, because other tools may read it.
+      options:
+        - The Obsidian plugin
+        - The comment format (SPEC.md)
+        - Not sure
+    validations:
+      required: true

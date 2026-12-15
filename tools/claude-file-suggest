@@ -1,0 +1,88 @@
+#!/usr/bin/env -S python3 -I
+# claude-file-suggest: a Claude Code `fileSuggestion` command. The @ file picker, minus VF Comments folders.
+#
+# Claude Code's @ picker lists every tracked file, including each comment thread
+# under `vfcomments/`, which nobody @-mentions directly (they are read with their
+# document). Claude Code has no ignore-pattern setting for the picker: the one
+# documented hook is `fileSuggestion`, which replaces the picker's file source.
+# Put it anywhere and wire it in ~/.claude/settings.json:
+#
+#   "fileSuggestion": {"type": "command", "command": "/path/to/claude-file-suggest"}
+#
+# Contract (code.claude.com settings reference): JSON on stdin with a "query"
+# field; print newline-separated paths, at most 15 are shown; 5 s timeout;
+# runs with CLAUDE_PROJECT_DIR set. The command must do its own matching.
+#
+# Source: `git ls-files --cached --others --exclude-standard` (so .gitignore
+# still applies), else a bounded walk outside a git repo; plus the directories
+# those files are in, with a trailing slash, as the built-in picker shows them.
+# Hidden: any path with a `vfcomments` folder in it. Add more names to
+# HIDDEN_DIRS below. Matching: the query's characters in order (case-insensitive),
+# ranked: basename starts with it, basename contains it, path contains it, then
+# a scattered match; shorter paths first within a rank.
+import json, os, subprocess, sys
+
+HIDDEN_DIRS = {"vfcomments"}
+LIMIT = 15
+WALK_CAP = 50000
+
+def files(root):
+    try:
+        out = subprocess.run(["git", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                             capture_output=True, text=True, timeout=3)
+        if out.returncode == 0:
+            return [x for x in out.stdout.split("\0") if x]
+    except Exception:
+        pass
+    found = []
+    for d, dirs, names in os.walk(root):
+        dirs[:] = [x for x in dirs if not x.startswith(".") and x != "node_modules"]
+        rel = os.path.relpath(d, root)
+        found += [n if rel == "." else f"{rel}/{n}" for n in names]
+        if len(found) > WALK_CAP:
+            break
+    return found
+
+def hidden(path):
+    return any(part in HIDDEN_DIRS for part in path.split("/"))
+
+def candidates(paths):
+    seen = set()
+    for p in paths:
+        if hidden(p):
+            continue
+        yield p
+        parts = p.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            d = "/".join(parts[:i]) + "/"
+            if d not in seen:
+                seen.add(d)
+                yield d
+
+def rank(path, q):
+    lp = path.lower()
+    base = lp.rstrip("/").rsplit("/", 1)[-1]
+    if base.startswith(q): return 0
+    if q in base: return 1
+    if q in lp: return 2
+    i = 0
+    for ch in lp:
+        if i < len(q) and ch == q[i]:
+            i += 1
+    return 3 if i == len(q) else None
+
+def main():
+    try:
+        query = (json.load(sys.stdin).get("query") or "").strip().lower()
+    except Exception:
+        query = ""
+    root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+    scored = []
+    for p in candidates(files(root)):
+        r = rank(p, query) if query else 0
+        if r is not None:
+            scored.append((r, len(p), p))
+    scored.sort()
+    print("\n".join(p for _, _, p in scored[:LIMIT]))
+
+main()

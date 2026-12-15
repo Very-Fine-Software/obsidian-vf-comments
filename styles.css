@@ -1,0 +1,1517 @@
+/* Editor */
+.vf-comments-glyph {
+  cursor: pointer;
+  font-size: 0.8em;
+  vertical-align: super;
+  padding: 0 1px;
+  opacity: 0.9;
+  color: var(--vf-comments-marker-color, #b58cf6);
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+}
+.vf-comments-glyph svg {
+  width: 1em;
+  height: 1em;
+}
+.vf-comments-glyph:hover {
+  opacity: 1;
+}
+.vf-comments-ref {
+  color: var(--text-accent);
+}
+.vf-comments-hidden-def {
+  color: var(--text-faint);
+  font-size: 0.8em;
+}
+.vf-comments-anchor-highlight {
+  background-color: color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 45%, transparent);
+  border-radius: 2px;
+}
+
+/* Pane */
+.vf-comments-pane {
+  padding: 8px 10px;
+}
+/* Obsidian's status bar floats over the bottom of the right sidebar. The
+   pane measures how much of it the bar covers (--vf-comments-status-bar-overlap)
+   and its bottom padding is at least that plus a gap, so the last card, and the
+   whole-panel reply box, always clear the bar. Obsidian's own padding stays the
+   floor (same specificity as its rule, plus this class). */
+.workspace-leaf-content .view-content.vf-comments-pane {
+  padding-bottom: max(
+    var(--safe-area-inset-bottom, 0px),
+    var(--size-4-8, 32px),
+    calc(var(--vf-comments-status-bar-overlap, 0px) + var(--size-4-2, 8px))
+  );
+}
+.vf-comments-header {
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vf-comments-doc {
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Advanced › Show the version in the pane: a development lozenge after the title. */
+.vf-comments-build-lozenge {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.vf-comments-build-lozenge:hover {
+  color: var(--text-normal);
+  border-color: var(--interactive-accent);
+}
+
+/* Under the title: one count per group on the left, the pane's buttons on the right. */
+.vf-comments-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-bottom: 8px;
+}
+.vf-comments-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+/* One colour per group, shared by its chip, its pill and its card's edge. */
+.vf-comments-pane .is-review {
+  --vf-comments-group-color: var(--vf-comments-review-color, var(--color-yellow));
+}
+.vf-comments-pane .is-open {
+  --vf-comments-group-color: var(--vf-comments-marker-color, #b58cf6);
+}
+.vf-comments-pane .is-fyi {
+  --vf-comments-group-color: var(--vf-comments-fyi-color, #8fd19e);
+}
+.vf-comments-pane .is-resolved {
+  --vf-comments-group-color: var(--vf-comments-resolved-color, #9a9a9a);
+}
+.vf-comments-pane .is-problems {
+  --vf-comments-group-color: var(--vf-comments-problem-color, var(--color-orange));
+}
+.vf-comments-pane button.vf-comments-chip {
+  height: auto;
+  min-width: 1.9em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: none;
+  color: var(--text-normal);
+  background: color-mix(in srgb, var(--vf-comments-group-color) 32%, transparent);
+  border: 1px solid color-mix(in srgb, var(--vf-comments-group-color) 80%, transparent);
+}
+.vf-comments-pane button.vf-comments-chip:hover {
+  background: color-mix(in srgb, var(--vf-comments-group-color) 50%, transparent);
+}
+.vf-comments-pane button.vf-comments-chip.is-off {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-faint);
+  text-decoration: line-through;
+}
+.vf-comments-count,
+.vf-comments-card-meta,
+.vf-comments-entry-meta {
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+.vf-comments-empty {
+  color: var(--text-muted);
+  padding: 10px 0;
+}
+.vf-comments-empty.is-quiet {
+  color: var(--text-faint);
+  font-size: 0.85em;
+  padding: 4px 0;
+}
+.vf-comments-card {
+  position: relative;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid
+    color-mix(in srgb, var(--vf-comments-group-color, var(--background-modifier-border)) 80%, transparent);
+  border-radius: 6px;
+  padding: 6px 10px 8px;
+  margin-bottom: 8px;
+  background: var(--background-primary);
+}
+.vf-comments-card.is-resolved {
+  opacity: 0.75;
+}
+/* A card's words can be selected and copied (Obsidian's side panes inherit
+   user-select: none); a drag that selects does not jump to the passage. The
+   head and the controls stay unselectable, so clicking them never selects. */
+.vf-comments-card {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.vf-comments-card-head,
+.vf-comments-card button,
+.vf-comments-card .clickable-icon,
+.vf-comments-pill {
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The card's head is one line: the state, then the passage, cut to fit. */
+.vf-comments-card-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  padding-right: 78px;
+  min-height: 24px;
+}
+/* A read-only copy has two tools: no resolve. */
+.vf-comments-card.is-copy > .vf-comments-card-head {
+  padding-right: 52px;
+}
+/* A problem is a badge on the card, whatever its state, in the problem colour. */
+.vf-comments-pill.vf-comments-problem-badge {
+  color: var(--text-on-accent);
+  background: var(--vf-comments-problem-color, var(--color-orange));
+}
+/* Unsent text kept for this comment: a quiet word, not a pill. */
+.vf-comments-draft-mark {
+  flex: none;
+  font-size: 0.75em;
+  color: var(--text-faint);
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  padding: 0 var(--size-2-2);
+}
+.vf-comments-card-head:hover .vf-comments-quote {
+  text-decoration: underline;
+}
+.vf-comments-quote {
+  font-style: italic;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.vf-comments-card-head .vf-comments-quote {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vf-comments-pill {
+  flex: 0 0 auto;
+  font-size: 0.7em;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--background-modifier-border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.vf-comments-pill.is-review,
+.vf-comments-pill.is-open,
+.vf-comments-pill.is-fyi,
+.vf-comments-pill.is-resolved {
+  color: var(--text-normal);
+  background: color-mix(in srgb, var(--vf-comments-group-color) 32%, transparent);
+}
+.vf-comments-pill.is-review {
+  font-weight: 600;
+}
+.vf-comments-pill.is-review:hover {
+  background: color-mix(in srgb, var(--vf-comments-group-color) 55%, transparent);
+}
+.vf-comments-card-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.vf-comments-card > .vf-comments-card-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-faint);
+}
+.vf-comments-pill.is-missing {
+  background: var(--color-red);
+  color: var(--text-on-accent);
+}
+.vf-comments-pill.is-warn {
+  background: var(--vf-comments-problem-color, var(--color-orange));
+  color: var(--text-on-accent);
+}
+/* A passage edited since the comment: a note, not a problem, so it never
+   takes the problem colour. Quiet: muted text, outlined, no fill. */
+.vf-comments-pill.is-edited {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed var(--background-modifier-border-hover, var(--text-faint));
+  font-weight: normal;
+}
+.vf-comments-card-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.vf-comments-icon-btn {
+  padding: 2px;
+}
+.vf-comments-entry {
+  margin-top: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 6px;
+}
+/* A side pane, not the page: entries read at the interface's size, not the editor's. */
+.vf-comments-entry-body {
+  font-size: var(--font-ui-medium);
+  line-height: var(--line-height-tight);
+}
+.vf-comments-entry-body p {
+  margin: 4px 0;
+}
+/* Read, not answered: a line, not an entry. */
+.vf-comments-entry.is-seen {
+  font-size: 0.8em;
+  color: var(--text-faint);
+  font-style: italic;
+}
+.vf-comments-compose {
+  margin-top: 8px;
+}
+.vf-comments-compose textarea {
+  width: 100%;
+  font-size: var(--font-ui-small);
+}
+/* One line at any pane width: [size] [Seen | Cancel] … [FYI] [Reply].
+   Every button is the same height; labels never wrap. */
+.vf-comments-compose-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.vf-comments-compose-actions button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--font-ui-smaller);
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.vf-comments-compose-actions .vf-comments-actions-gap {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.vf-comments-compose-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Settings */
+.vf-comments-build-footer {
+  margin-top: 24px;
+}
+.vf-comments-build {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  padding: 1px 8px;
+  display: inline-block;
+}
+.vf-comments-build-version {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+/* Glyph states and entry count (increment two) */
+.vf-comments-glyph.is-resolved {
+  color: var(--vf-comments-resolved-color, #9a9a9a);
+  opacity: 0.8;
+}
+/* With "Show all comment status colors in documents" on: review and FYI in their own colors */
+.vf-comments-glyph.is-review {
+  color: var(--vf-comments-review-color, var(--color-yellow));
+}
+.vf-comments-glyph.is-fyi {
+  color: var(--vf-comments-fyi-color, #8fd19e);
+}
+.vf-comments-glyph-count {
+  font-size: 0.85em;
+  margin-left: 1px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Persistent passage marks: every thread's anchor while highlighting is on */
+.vf-comments-passage.is-open {
+  background-color: color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 22%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 75%, transparent);
+}
+.vf-comments-passage.is-review {
+  background-color: color-mix(in srgb, var(--vf-comments-review-color, var(--color-yellow)) 22%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--vf-comments-review-color, var(--color-yellow)) 75%, transparent);
+}
+.vf-comments-passage.is-fyi {
+  background-color: color-mix(in srgb, var(--vf-comments-fyi-color, #8fd19e) 22%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--vf-comments-fyi-color, #8fd19e) 75%, transparent);
+}
+.vf-comments-passage.is-resolved {
+  border-bottom: 1px dotted var(--vf-comments-resolved-color, #9a9a9a);
+}
+/* The same marks in Reading view (CSS Custom Highlight API: no borders, so underlines) */
+::highlight(vf-comments-reading-open) {
+  background-color: color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 22%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 75%, transparent);
+}
+::highlight(vf-comments-reading-review) {
+  background-color: color-mix(in srgb, var(--vf-comments-review-color, var(--color-yellow)) 22%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--vf-comments-review-color, var(--color-yellow)) 75%, transparent);
+}
+::highlight(vf-comments-reading-fyi) {
+  background-color: color-mix(in srgb, var(--vf-comments-fyi-color, #8fd19e) 22%, transparent);
+  text-decoration: underline solid color-mix(in srgb, var(--vf-comments-fyi-color, #8fd19e) 75%, transparent);
+}
+::highlight(vf-comments-reading-resolved) {
+  text-decoration: underline dotted var(--vf-comments-resolved-color, #9a9a9a);
+}
+
+/* Pane tools and collapsed cards */
+.vf-comments-pane-tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.vf-comments-pane-tools .vf-comments-icon-btn.is-active {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+.vf-comments-card.is-collapsed {
+  padding-bottom: 6px;
+}
+.vf-comments-card-tools {
+  display: flex;
+  gap: 2px;
+}
+.vf-comments-entry.is-preamble .vf-comments-entry-meta {
+  font-style: italic;
+}
+.vf-comments-entry.is-agent .vf-comments-entry-meta {
+  color: var(--text-accent);
+}
+
+.vf-comments-build-footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vf-comments-tagline {
+  font-size: 0.8em;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+/* Agent note modal */
+.vf-comments-agent-note textarea {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+  resize: vertical;
+}
+.vf-comments-agent-note-status {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+/* Settings: whether the instructions file carries the agent instructions, and what to do about it. */
+.vf-comments-agent-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.vf-comments-agent-status-line.is-current {
+  color: var(--text-success);
+}
+.vf-comments-agent-status-line.is-stale {
+  color: var(--text-warning);
+}
+.vf-comments-agent-status-button {
+  font-size: var(--font-ui-smaller);
+}
+
+/* The pane laid out under the document's outline. */
+/* The row wraps when the pane is narrow: the title keeps at least 8em and the
+   "waiting on them" label and fold count drop beneath it, rather than
+   squeezing the title to a letter a line. The nesting indent is 14px a level
+   but never more than 12% of the pane's width. */
+.vf-comments-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 1px 0;
+  padding: 2px 4px 2px min(calc(var(--vf-comments-heading-depth, 0) * 14px), 12%);
+  border-radius: var(--radius-s);
+  font-size: 0.9em;
+  font-weight: var(--font-normal, 400);
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.vf-comments-heading-fold {
+  flex: 0 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.35em;
+  color: var(--text-faint);
+}
+.vf-comments-heading-fold.is-clickable {
+  cursor: pointer;
+}
+.vf-comments-heading-fold.is-clickable:hover {
+  color: var(--text-normal);
+}
+.vf-comments-heading-fold svg {
+  width: 14px;
+  height: 14px;
+}
+.vf-comments-heading-text {
+  flex: 1 1 8em;
+  min-width: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.vf-comments-heading-text:hover {
+  color: var(--text-normal);
+}
+.vf-comments-heading.is-title {
+  font-weight: var(--font-semibold, 600);
+  color: var(--text-normal);
+}
+.vf-comments-heading.is-current {
+  background: var(--nav-item-background-active, var(--background-modifier-hover));
+  color: var(--text-normal);
+}
+/* An open item whose newest comment is the reader's: still open, not theirs to answer. */
+.vf-comments-heading-waiting {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--text-faint);
+  font-size: 0.8em;
+  font-style: italic;
+  white-space: nowrap;
+}
+.vf-comments-heading.is-waiting-on-them .vf-comments-item-dot {
+  opacity: 0.7;
+}
+.vf-comments-heading-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding-left: 2px;
+  color: var(--text-faint);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+.vf-comments-heading.is-unplaced {
+  display: block;
+  margin: 10px 0 4px;
+  cursor: default;
+  color: var(--color-red);
+}
+.vf-comments-missing-intro {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.vf-comments-missing-intro button {
+  margin-top: 6px;
+}
+.vf-comments-pill.is-clickable {
+  cursor: pointer;
+}
+.vf-comments-entry-body img {
+  max-width: 100%;
+}
+.vf-comments-entry-body img.vf-comments-openable-image,
+.vf-comments-entry-body .internal-embed img {
+  cursor: zoom-in;
+}
+
+/* Comment files nothing in the document points at. */
+.vf-comments-orphans {
+  margin-top: 14px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 8px;
+}
+.vf-comments-orphans summary {
+  cursor: pointer;
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.vf-comments-orphans-hint {
+  margin: 4px 0 8px;
+  font-size: 0.8em;
+  color: var(--text-faint);
+}
+.vf-comments-orphan {
+  position: relative;
+  padding: 6px 84px 6px 0;
+  border-top: 1px dotted var(--background-modifier-border);
+}
+.vf-comments-orphan-tools {
+  position: absolute;
+  top: 6px;
+  right: 0;
+  display: flex;
+  gap: 2px;
+}
+.vf-comments-icon-btn.is-armed {
+  color: var(--color-red);
+}
+
+/* Comments on a drawing: no quote to show, so the line says where the comment sits. */
+.vf-comments-quote.is-drawing {
+  font-style: normal;
+}
+/* A card whose bubble was just selected in the drawing lights for a moment. */
+.vf-comments-card.is-flash {
+  box-shadow: 0 0 0 2px var(--vf-comments-marker-color, var(--interactive-accent));
+  transition: box-shadow 0.2s ease-in;
+}
+/* The card whose passage holds the editor's cursor: a faint tint, so it reads
+   as "here" without touching the state's left edge or a jump's flash ring. */
+.vf-comments-card.is-at-cursor {
+  background: color-mix(in srgb, var(--interactive-accent) 8%, var(--background-primary));
+}
+
+/* A drawing waiting for the click that places a comment bubble. */
+.vf-comments-placing canvas.excalidraw__canvas.interactive {
+  cursor: crosshair !important;
+}
+/* Below Excalidraw's toolbar and its "To move canvas" hint, so neither is covered. */
+.vf-comments-placing-cue {
+  position: absolute;
+  top: 130px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 0.35em 0.9em;
+  border-radius: var(--radius-m);
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small);
+  pointer-events: none;
+  max-width: 90%;
+  text-align: center;
+}
+
+/* Comments on a PDF: one layer per page, over pdf.js's own layers (its
+   annotation editor layer included), that takes no pointer input itself, so
+   text selection works everywhere but on a bubble. */
+.vf-comments-pdf-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+/* Centred on the point clicked; its size does not follow the zoom. */
+.vf-comments-pdf-bubble {
+  position: absolute;
+  left: var(--vf-pdf-x);
+  top: var(--vf-pdf-y);
+  transform: translate(-50%, -50%);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+.vf-comments-pdf-bubble.is-resolved {
+  opacity: 0.35;
+}
+.vf-comments-pdf-bubble.is-selected {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+/* A PDF waiting for the click that places a comment bubble. */
+.vf-comments-placing .page,
+.vf-comments-placing .page * {
+  cursor: crosshair !important;
+}
+/* Below the PDF's own toolbar. */
+.workspace-leaf-content[data-type="pdf"] > .vf-comments-placing-cue {
+  top: 112px;
+}
+
+/* Settings: the color scheme in use is marked by a check and the accent, not by colour alone. */
+/* The colors row: name and scheme dropdown on top, the five swatches below
+   on one line across the row's width, wrapping between swatches on a narrow window. */
+.setting-item.vf-comments-colors {
+  flex-wrap: wrap;
+}
+/* Under the wide-control grid: the swatches take the row's full width, below the description. */
+.setting-item.vf-comments-colors.vf-comments-setting-wide-control .vf-comments-swatches {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+.vf-comments-swatches {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2) var(--size-4-5);
+  padding-top: var(--size-4-2);
+}
+.vf-comments-swatch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.vf-comments-swatch-caption {
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+/* The reset sits out of the flow, in the column gap just after the caption, so
+   the swatches keep their places whichever scheme is chosen and whether or not
+   a swatch has a reset. Shrunk to fit inside that gap. */
+.vf-comments-swatch-reset {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  margin-left: var(--size-2-1);
+  padding: var(--size-2-1);
+  --icon-size: var(--icon-xs);
+  opacity: 0;
+}
+.vf-comments-swatch:hover .vf-comments-swatch-reset,
+.vf-comments-swatch-reset:focus-visible {
+  opacity: 1;
+}
+.vf-comments-swatch-reset.is-hidden {
+  display: none;
+}
+/* Default and Color-blind safe are fixed: the swatch shows its color but
+   opens no picker. Hover passes through the disabled input to the cell, so its
+   tooltip still says what the color marks. */
+.vf-comments-swatch.is-readonly {
+  cursor: not-allowed;
+}
+.vf-comments-swatch.is-readonly input[type="color"] {
+  pointer-events: none;
+}
+/* An item's mark: a shape per state as well as the state's colour (the
+   colours comments use), so the mark never rests on hue alone. */
+.vf-comments-item-dot {
+  display: inline-block;
+  width: 1.1em;
+  margin-right: 5px;
+  font-size: 0.8em;
+  text-align: center;
+  color: var(--vf-comments-marker-color, #b58cf6);
+}
+.vf-comments-item-dot.is-review {
+  color: var(--vf-comments-review-color, var(--color-yellow));
+}
+.vf-comments-item-dot.is-fyi {
+  color: var(--vf-comments-fyi-color, #8fd19e);
+}
+.vf-comments-item-dot.is-closed {
+  color: var(--vf-comments-resolved-color, #9a9a9a);
+}
+.vf-comments-heading.is-open-item,
+.vf-comments-heading.is-review-item {
+  color: var(--text-normal);
+}
+.vf-comments-heading.is-closed-item .vf-comments-heading-text {
+  opacity: 0.55;
+}
+/* The seen box on a review or FYI item's row: small, left of the words. */
+.vf-comments-pane input[type="checkbox"].vf-comments-item-seen {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  margin: calc((1.35em - 13px) / 2) 5px 0 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.vf-comments-pane input[type="checkbox"].vf-comments-item-seen:checked::after {
+  width: 13px;
+  height: 13px;
+}
+/* The pane's line of item counts, under the comment counts. */
+.vf-comments-item-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 0 4px 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+.vf-comments-item-counts-label {
+  color: var(--text-faint);
+}
+.vf-comments-item-count {
+  white-space: nowrap;
+}
+.vf-comments-heading.is-flash {
+  background: color-mix(in srgb, var(--vf-comments-review-color, var(--color-yellow)) 35%, transparent);
+}
+.vf-comments-pattern-list {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+  white-space: pre;
+  overflow-x: auto;
+  resize: vertical;
+}
+/* A setting whose control is a list: name and description on top, the
+   control the full width of the row below them. */
+.setting-item.vf-comments-setting-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--size-4-2);
+}
+.setting-item.vf-comments-setting-stacked .setting-item-control {
+  width: 100%;
+}
+/* A row with wide controls: name and controls on one line, description beneath at full width. */
+.setting-item.vf-comments-setting-wide-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--size-4-4);
+  row-gap: var(--size-2-2);
+  align-items: center;
+}
+.setting-item.vf-comments-setting-wide-control .setting-item-info {
+  display: contents;
+}
+.setting-item.vf-comments-setting-wide-control .setting-item-name {
+  grid-column: 1;
+  grid-row: 1;
+}
+.setting-item.vf-comments-setting-wide-control .setting-item-control {
+  grid-column: 2;
+  grid-row: 1;
+  flex-wrap: wrap;
+}
+.setting-item.vf-comments-setting-wide-control .setting-item-description {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  padding-top: 0;
+}
+/* The (?) after a settings heading: a tooltip on hover, a note on click. */
+.vf-comments-help {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-inline-start: var(--size-4-1);
+  color: var(--text-muted);
+  cursor: help;
+  border-radius: var(--radius-s);
+}
+.vf-comments-help:hover,
+.vf-comments-help[aria-expanded="true"] {
+  color: var(--text-normal);
+}
+.vf-comments-help:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+  outline: none;
+}
+.vf-comments-help svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.vf-comments-help-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  padding: 0 0 var(--size-4-2);
+}
+/* The note lines up with the heading it explains. */
+.setting-group > .vf-comments-help-note,
+.setting-item-heading + .vf-comments-help-note {
+  padding-inline: var(--size-4-4);
+}
+.vf-comments-help-tooltip {
+  max-width: 22em;
+  white-space: normal;
+  text-align: start;
+}
+.vf-comments-word-list {
+  width: 100%;
+  resize: vertical;
+}
+.vf-comments-pattern-errors {
+  color: var(--text-error);
+}
+/* Reply box sizes: normal grows with its text, bigger is a share of the
+   pane, the whole panel hides everything but this one box. */
+.vf-comments-compose textarea {
+  resize: none;
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+/* A resting reply box (normal size, empty, not focused) is one line; its
+   buttons stay shown. */
+.vf-comments-compose.is-resting textarea {
+  overflow-y: hidden;
+}
+.vf-comments-compose-actions .vf-comments-size-btn {
+  padding: 0 4px;
+  color: var(--text-muted);
+}
+.vf-comments-whole-panel {
+  display: flex;
+  flex-direction: column;
+}
+.vf-comments-whole-panel > :not(.vf-comments-list) {
+  display: none;
+}
+.vf-comments-whole-panel .vf-comments-list {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.vf-comments-whole-panel .vf-comments-list > :not(.is-whole-panel-card) {
+  display: none;
+}
+.vf-comments-whole-panel .is-whole-panel-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+}
+.vf-comments-whole-panel .is-whole-panel-card > :not(.vf-comments-compose) {
+  display: none;
+}
+.vf-comments-compose.is-panel {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 0;
+}
+.vf-comments-compose.is-panel textarea {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.vf-comments-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.vf-comments-panel-title {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vf-comments-panel-back {
+  flex: 0 0 auto;
+  height: auto;
+  padding: 3px 10px;
+  font-size: var(--font-ui-small);
+}
+/* Editing your own last entry: a pencil beside its byline, faint until the
+   entry is hovered (still there on a touch screen, where nothing hovers). */
+.vf-comments-entry-edit {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: var(--size-4-1);
+  padding: 0 var(--size-2-1);
+  height: auto;
+  opacity: 0.35;
+}
+.vf-comments-entry:hover .vf-comments-entry-edit,
+.vf-comments-entry-edit:focus-visible {
+  opacity: 1;
+}
+.vf-comments-entry-edit svg {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+.vf-comments-edit textarea {
+  width: 100%;
+  resize: none;
+  font-size: var(--font-ui-small);
+}
+
+/* The document moved where Obsidian could not follow: one line above the
+   comments, with its fix beside it. */
+.vf-comments-moved {
+  margin: 4px 0 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+.vf-comments-moved-repair {
+  margin-left: 4px;
+  font-size: var(--font-ui-smaller);
+  padding: 0 8px;
+  height: auto;
+}
+
+/* Another document's comment, on a duplicate of that document: read-only. */
+.vf-comments-copy-note {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-style: italic;
+}
+
+/* The jump button: filled with the accent when something needs you, faded
+   and unfilled when nothing does (a fill, not only a hue, tells them apart). */
+.vf-comments-bar .vf-comments-jump-btn {
+  flex: none;
+  border-radius: var(--radius-s);
+}
+.vf-comments-bar .vf-comments-jump-btn.is-lit {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.vf-comments-bar .vf-comments-jump-btn.is-lit:hover {
+  background: var(--interactive-accent-hover);
+  color: var(--text-on-accent);
+}
+.vf-comments-bar .vf-comments-jump-btn.is-idle {
+  opacity: 0.45;
+}
+
+/* "Back to your reply": pinned to the pane's top or bottom edge while the
+   comment being written in is scrolled out of view. */
+.vf-comments-pane-container {
+  position: relative;
+}
+.vf-comments-reply-bar {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  padding: 3px 10px;
+  font-size: var(--font-ui-smaller);
+  text-align: center;
+  cursor: pointer;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: var(--shadow-s);
+}
+.vf-comments-reply-bar:hover {
+  background: var(--interactive-accent-hover);
+}
+.vf-comments-reply-bar.is-top {
+  border-radius: 0 0 var(--radius-s) var(--radius-s);
+}
+.vf-comments-reply-bar.is-bottom {
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+}
+.vf-comments-jump-place {
+  margin-left: auto;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* "Try a heading" in settings: the verdict under the input, its leading word in the item's colour. */
+.setting-item.vf-comments-try-heading .setting-item-control {
+  flex-direction: column;
+  align-items: stretch;
+}
+.vf-comments-try-heading-input {
+  width: 100%;
+  font-family: var(--font-monospace);
+}
+.vf-comments-try-heading-result {
+  margin-top: var(--size-2-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  text-align: start;
+}
+.vf-comments-try-heading-label {
+  font-weight: var(--font-semibold);
+}
+.vf-comments-try-heading-samples {
+  margin-top: var(--size-2-2);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  text-align: start;
+}
+.vf-comments-try-heading-result[data-state="open"] .vf-comments-try-heading-label {
+  color: var(--vf-comments-marker-color, #b58cf6);
+}
+.vf-comments-try-heading-result[data-state="review"] .vf-comments-try-heading-label {
+  color: var(--vf-comments-review-color, var(--color-yellow));
+}
+.vf-comments-try-heading-result[data-state="fyi"] .vf-comments-try-heading-label {
+  color: var(--vf-comments-fyi-color, #8fd19e);
+}
+.vf-comments-try-heading-result[data-state="closed"] .vf-comments-try-heading-label {
+  color: var(--vf-comments-resolved-color, #9a9a9a);
+}
+
+/* The heading previews in settings (Try a heading, the ticked-box example):
+   the heading at its level's size, with the outline's mark and colour. */
+.vf-comments-try-heading-preview,
+.vf-comments-ticked-example {
+  text-align: start;
+}
+.vf-comments-try-heading-preview:empty {
+  display: none;
+}
+.vf-comments-try-heading-preview,
+.vf-comments-ticked-example {
+  margin-top: var(--size-2-2);
+  padding: var(--size-2-2) var(--size-4-3);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+.vf-comments-heading-preview {
+  margin: 0;
+}
+.vf-comments-heading-preview.is-review-item .vf-comments-heading-preview-text {
+  color: var(--vf-comments-review-color, var(--color-yellow));
+}
+.vf-comments-heading-preview.is-open-item .vf-comments-heading-preview-text {
+  color: var(--vf-comments-marker-color, #b58cf6);
+}
+.vf-comments-heading-preview.is-fyi-item .vf-comments-heading-preview-text {
+  color: var(--vf-comments-fyi-color, #8fd19e);
+}
+.vf-comments-heading-preview.is-closed-item .vf-comments-heading-preview-text {
+  opacity: 0.55;
+}
+.vf-comments-ticked-example ul.contains-task-list {
+  margin: var(--size-2-2) 0 0;
+  padding-inline-start: var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+.vf-comments-ticked-example .task-list-item {
+  list-style: none;
+}
+
+/* Comments on the document as a whole: the pane's first group. */
+.vf-comments-quote.is-whole-document {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+/* The strip at the top of a document with comments on it as a whole. */
+.vf-comments-doc-strip {
+  padding: var(--size-2-2) var(--size-4-4);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+.vf-comments-doc-strip::before {
+  content: "💬 ";
+}
+.vf-comments-doc-strip:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+/* The status bar's count for the active document. */
+.vf-comments-status-waiting {
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+}
+.vf-comments-heading.is-whole-document {
+  display: block;
+  margin: 4px 0 4px;
+  cursor: default;
+  color: var(--text-muted);
+}
+.vf-comments-status {
+  gap: var(--size-2-2);
+}
+
+/* Reading view: a comment's footnote superscript or list entry, left out (src/obsidian/reading-view.ts). */
+.vf-comments-hidden-footnote {
+  display: none;
+}
+.markdown-reading-view > .vf-comments-reading-strip {
+  flex: none;
+}
+
+/* Settings: a short list inside a description, and a warning line under it. */
+.vf-comments-setting-list {
+  margin: 4px 0;
+  padding-left: 1.4em;
+}
+.vf-comments-setting-warning {
+  color: var(--text-warning);
+}
+
+/* The hotkeys notice: a title, then one key per line with room between. */
+.vf-comments-notice-title {
+  font-weight: var(--font-semibold);
+  margin-bottom: 4px;
+}
+.vf-comments-notice-line + .vf-comments-notice-line {
+  margin-top: 4px;
+}
+
+/* Settings: a section's opening sentence, under its heading. */
+.vf-comments-section-intro {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  margin: 0 0 8px;
+}
+
+/* Settings: worked examples (where files go, how a comment is written). */
+.vf-comments-example {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-ui-small);
+}
+.vf-comments-example-line {
+  display: grid;
+  grid-template-columns: 7.5em minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+.vf-comments-example-label {
+  color: var(--text-muted);
+  min-width: 7em;
+}
+.vf-comments-example code {
+  word-break: break-all;
+}
+.vf-comments-example-block {
+  display: block;
+  white-space: pre-wrap;
+}
+.vf-comments-example-row .setting-item-control,
+.vf-comments-ids-row .setting-item-control {
+  display: none;
+}
+
+/* Settings: the comment ID parts, each a control with a line beneath. */
+.vf-comments-id-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-bottom: 10px;
+}
+.vf-comments-id-part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 10em;
+  flex: 1;
+}
+.vf-comments-id-part-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.vf-comments-id-lozenge {
+  border-radius: 999px;
+  padding: 0 10px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-small);
+}
+
+/* Settings, "Items in documents": the rule in three lines, then one
+   table with a row per state. */
+.vf-comments-item-rules {
+  padding: var(--size-4-3) var(--size-4-4);
+}
+.vf-comments-item-rule {
+  margin: 0 0 var(--size-4-3);
+  padding-inline-start: 1.4em;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+}
+.vf-comments-item-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.vf-comments-item-table th {
+  padding: 0 var(--size-4-2) var(--size-2-2);
+  text-align: start;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  color: var(--text-muted);
+}
+.vf-comments-item-table th:nth-child(1) { width: 22%; }
+.vf-comments-item-table th:nth-child(2) { width: 30%; }
+.vf-comments-item-table td {
+  padding: var(--size-4-2);
+  vertical-align: top;
+  border-top: 1px solid var(--background-modifier-border);
+}
+.vf-comments-item-table th:first-child,
+.vf-comments-item-table td:first-child {
+  padding-inline-start: 0;
+}
+.vf-comments-item-table th:last-child,
+.vf-comments-item-table td:last-child {
+  padding-inline-end: 0;
+}
+.vf-comments-item-table-name {
+  font-size: var(--font-ui-medium);
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+.vf-comments-item-table-meaning,
+.vf-comments-item-table-token,
+.vf-comments-item-table-legend {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.vf-comments-item-table-meaning {
+  margin-top: var(--size-2-1);
+}
+.vf-comments-item-table-legend {
+  margin-top: var(--size-4-2);
+}
+.vf-comments-item-table textarea {
+  display: block;
+  min-height: 0;
+}
+
+/* Folded comment link lines: one line in the open colour, the rest no height. */
+.vf-comments-folded-links {
+  cursor: pointer;
+  color: var(--vf-comments-marker-color, #b58cf6);
+  font-size: var(--font-ui-small);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vf-comments-marker-color, #b58cf6) 12%, transparent);
+}
+.vf-comments-folded-links svg {
+  width: 1em;
+  height: 1em;
+}
+.cm-line.vf-comments-folded-link-line {
+  font-size: 0;
+  line-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+/* Settings: a heading inside a section's pane, and the pane's opening note. */
+.vf-comments-subheading {
+  font-weight: var(--font-semibold);
+  padding-top: 14px;
+}
+.setting-item.vf-comments-section-intro {
+  font-style: italic;
+  display: block;
+  margin: 0;
+}
+.vf-comments-example-head {
+  margin-bottom: 2px;
+}
+
+/* The pane's title and bar stay pinned while the cards scroll under them.
+   The pane sets its offsets from its own padding (the theme's), so the pinned
+   block also covers the padding above and beside it. */
+.vf-comments-top {
+  position: sticky;
+  z-index: 2;
+  background-color: var(--background-secondary);
+}
+
+/* A setting's example of how a document shows a comment: in the text font,
+   as it would read in a document. */
+.vf-comments-example-rendered {
+  font-family: var(--font-text);
+  font-size: var(--font-ui-medium);
+  color: var(--text-normal);
+  margin: 2px 0 4px;
+}
+
+/* The comment thread files and Comment IDs pane on its defaults: every row read-only, and looking it. */
+.is-defaults .setting-item:not(.vf-comments-files-switch):not(.vf-comments-files-action) .setting-item-control,
+.is-defaults .vf-comments-id-part:has(input:disabled) {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* Document highlighting on its defaults: the table and the ticked-box
+   switch read-only, and looking it; "Try a heading" stays usable. */
+.vf-comments-item-rules.is-defaults textarea {
+  opacity: 0.55;
+}
+
+/* Each color swatch's caption is drawn as that status looks in the text.
+   A swatch and its caption never break apart; on a narrow window the row
+   wraps between swatches. */
+.vf-comments-swatch {
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.vf-comments-swatch-sample {
+  color: var(--text-normal);
+}
+
+/* "Test with your agent": the results box at the top of the pane on the test document. */
+.vf-comments-agent-test {
+  margin: 6px 4px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-left: 3px solid var(--text-faint);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+.vf-comments-agent-test.is-passed {
+  border-left-color: var(--text-success);
+}
+.vf-comments-agent-test.is-failed {
+  border-left-color: var(--text-error);
+}
+.vf-comments-agent-test-title {
+  font-weight: var(--font-semibold);
+  margin-bottom: 4px;
+}
+.vf-comments-agent-test-verdict {
+  color: var(--text-success);
+  margin-bottom: 4px;
+}
+.vf-comments-agent-test-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vf-comments-agent-test-checks li {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0;
+}
+.vf-comments-agent-test-mark {
+  flex: none;
+  width: 1em;
+  font-weight: var(--font-bold);
+}
+.vf-comments-agent-test-checks li.is-ok .vf-comments-agent-test-mark {
+  color: var(--text-success);
+}
+.vf-comments-agent-test-checks li.is-bad .vf-comments-agent-test-mark {
+  color: var(--text-error);
+}
+.vf-comments-agent-test-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.vf-comments-agent-test-prompt {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  resize: vertical;
+}
+
+/* Settings: a status row (the Agents row at the top of the tab), whose line
+   links to its section. Quiet when off: the plugin works without agents. */
+.vf-comments-status-row a.vf-comments-status-link {
+  color: var(--text-muted);
+}
+.vf-comments-status-row.is-active a.vf-comments-status-link {
+  color: var(--text-accent);
+}
+.vf-comments-status-row.is-attention a.vf-comments-status-link {
+  color: var(--text-warning);
+}
+
+/* Settings: the Folder row, a path with the parts you choose as fields. */
+.vf-comments-folder-path {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.vf-comments-folder-path-fixed {
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+}
+.vf-comments-folder-path-field {
+  width: 11em;
+  font-family: var(--font-monospace);
+}
+
+/* The Agents section's "In this vault: …" line: read like a description. */
+.vf-comments-agents-here {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+/* "Search comments": one result. */
+.vf-comments-search-hit-snippet {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.vf-comments-search-hit-doc {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+/* The buttons in the one-time "hide comment files" notice. */
+.vf-comments-notice-buttons {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+/* The agree dialog's optional comment box. */
+.vf-comments-agree-text {
+  width: 100%;
+}
+
+/* The hidden copy of a reply box used to measure its text. */
+.vf-comments-measure-mirror {
+  position: absolute;
+  visibility: hidden;
+  top: 0;
+  left: -9999px;
+  white-space: pre-wrap;
+  box-sizing: content-box;
+  border: 0;
+}
