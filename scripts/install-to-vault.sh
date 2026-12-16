@@ -37,7 +37,7 @@ cd "$REPO_ROOT"
 if [ "$build" = 1 ]; then
   echo "==> Building $PLUGIN_ID (about 5 seconds)"
   [ -d node_modules ] || npm ci
-  npm run build
+  VF_BUILD_LABEL=1 npm run build
 fi
 for f in main.js manifest.json styles.css; do
   [ -f "$REPO_ROOT/$f" ] || { echo "ERROR: missing build output: $f" >&2; exit 1; }

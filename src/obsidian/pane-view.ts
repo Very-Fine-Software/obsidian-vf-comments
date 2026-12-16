@@ -271,6 +271,8 @@ const PREAMBLE_LABEL = "typed into the file, unattributed";
 const EDIT_LABEL = "Edit your reply (only until someone replies)";
 /** The edit box grows to this share of the pane's height, then scrolls. */
 const EDIT_BOX_MAX_SHARE = 0.4;
+/** The custom property the stylesheet reads for a reply or edit box's height. */
+const BOX_HEIGHT = "--vf-comments-box-height";
 /** What stands where the quote would be, for a comment on a drawing. */
 const DRAWING_PLACED = "placed on the drawing";
 /**
@@ -1027,15 +1029,13 @@ export class ThreadPaneView extends ItemView {
     bar.setAttribute("aria-label", "Back to your reply");
     bar.toggleClass("is-top", dir === "up");
     bar.toggleClass("is-bottom", dir === "down");
-    bar.style.left = `${pane.left - outer.left}px`;
-    bar.style.width = `${pane.width}px`;
-    if (dir === "up") {
-      bar.style.top = `${pane.top - outer.top}px`;
-      bar.style.bottom = "";
-    } else {
-      bar.style.top = "";
-      bar.style.bottom = `${outer.bottom - view.bottom}px`;
-    }
+    // The stylesheet places the bar from these (top for is-top, bottom for is-bottom).
+    bar.setCssProps({
+      "--vf-comments-reply-bar-left": `${pane.left - outer.left}px`,
+      "--vf-comments-reply-bar-width": `${pane.width}px`,
+      "--vf-comments-reply-bar-offset":
+        dir === "up" ? `${pane.top - outer.top}px` : `${outer.bottom - view.bottom}px`,
+    });
     bar.show();
   }
 
@@ -1151,9 +1151,9 @@ export class ThreadPaneView extends ItemView {
     // The momentary "auto" height can shrink the content and clamp the
     // pane's scroll position; put it back once the box has its height.
     const scrollTop = this.contentEl.scrollTop;
-    ta.setCssProps({ height: "auto" });
+    ta.setCssProps({ [BOX_HEIGHT]: "auto" });
     const cap = this.contentEl.clientHeight * EDIT_BOX_MAX_SHARE;
-    ta.style.height = `${Math.min(ta.scrollHeight + 2, Math.max(cap, 80))}px`;
+    ta.setCssProps({ [BOX_HEIGHT]: `${Math.min(ta.scrollHeight + 2, Math.max(cap, 80))}px` });
     this.contentEl.scrollTop = scrollTop;
   }
 
@@ -1314,7 +1314,7 @@ export class ThreadPaneView extends ItemView {
     compose?.toggleClass("is-resting", resting);
     // The whole panel is laid out by the stylesheet (the box fills it).
     if (size === "panel") {
-      ta.style.height = "";
+      ta.setCssProps({ [BOX_HEIGHT]: "" });
       return;
     }
     const style = getComputedStyle(ta);
@@ -1327,7 +1327,7 @@ export class ThreadPaneView extends ItemView {
       Number.parseFloat(style.borderTopWidth) +
       Number.parseFloat(style.borderBottomWidth);
     const scrollTop = this.contentEl.scrollTop;
-    ta.setCssProps({ height: "auto" });
+    ta.setCssProps({ [BOX_HEIGHT]: "auto" });
     const height = replyBoxHeight(size, {
       // scrollHeight counts the padding but not the border.
       content:
@@ -1340,7 +1340,7 @@ export class ThreadPaneView extends ItemView {
     });
     // Resting means empty, so one line is the whole height (an empty box's
     // scrollHeight is its two rows).
-    ta.style.height = `${resting ? Math.round(line + frame) : height}px`;
+    ta.setCssProps({ [BOX_HEIGHT]: `${resting ? Math.round(line + frame) : height}px` });
     this.contentEl.scrollTop = scrollTop;
   }
 
@@ -2929,7 +2929,8 @@ export class ThreadPaneView extends ItemView {
 function caretLine(ta: HTMLTextAreaElement): { top: number; bottom: number } {
   const doc = ta.ownerDocument;
   const style = getComputedStyle(ta);
-  const mirror = doc.createElement("div");
+  // In the box's own document, so a popout window measures with its own fonts.
+  const mirror = doc.body.createDiv({ cls: "vf-comments-measure-mirror" });
   for (const prop of [
     "fontFamily",
     "fontSize",
@@ -2948,7 +2949,6 @@ function caretLine(ta: HTMLTextAreaElement): { top: number; bottom: number } {
     "paddingTop",
   ] as const)
     mirror.style[prop] = style[prop];
-  mirror.addClass("vf-comments-measure-mirror");
   // clientWidth leaves out the border and any scrollbar, as the text does.
   mirror.style.width = `${
     ta.clientWidth -
@@ -2957,7 +2957,6 @@ function caretLine(ta: HTMLTextAreaElement): { top: number; bottom: number } {
   }px`;
   mirror.textContent = ta.value.slice(0, ta.selectionEnd);
   const mark = mirror.createSpan({ text: "\u200b" });
-  doc.body.appendChild(mirror);
   const top =
     ta.getBoundingClientRect().top +
     Number.parseFloat(style.borderTopWidth) +

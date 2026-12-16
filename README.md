@@ -49,14 +49,12 @@ BRAT installs from this repository's GitHub releases and keeps the plugin up to 
 
 ### From the community plugin list
 
-*Coming soon!* 
-
-Once VF Comments is listed, search for it under Settings → Community plugins → Browse.
+Once VF Comments is listed in Obsidian's community directory, search for it under Settings → Community plugins → Browse.
 
 ### By hand
 
 1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/Very-Fine-Software/obsidian-vf-comments/releases/latest).
-2. Put them in `<your vault>/.obsidian/plugins/vf-comments/`.
+2. In your vault, put them in `.obsidian/plugins/vf-comments/`.
 3. Reload Obsidian and enable **VF Comments** under Settings → Community plugins.
 
 Desktop only for now: on a phone or tablet the plugin stays off unless you turn on **Run on this phone or tablet (experimental)** in its settings on that device. That switch is why the plugin is not marked desktop-only.
@@ -166,7 +164,7 @@ The pane's other buttons do other stuff.  Mouse over them for details.
 
 Issues and pull requests are welcome at [Very-Fine-Software/obsidian-vf-comments](https://github.com/Very-Fine-Software/obsidian-vf-comments). This is a side project, so replies can be slow; best effort, no promises on timing. To build: `npm install`, then `npm run build`; `npm run validate` type-checks, runs the tests and builds.
 
-MIT license, copyright Very Fine Hat LLC. See [LICENSE](LICENSE). 
+MIT license, copyright Very Fine Hat LLC. See [LICENSE](LICENSE). The format specification ([SPEC.md](SPEC.md)) and its companion convention ([DECISIONS.md](DECISIONS.md)) are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 *Very Fine Comments, a Very Fine Software production (Built by VFS using AI tools).*
 

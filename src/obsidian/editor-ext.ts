@@ -48,7 +48,7 @@ export interface MarkerExtensionOptions {
   getLinkLineDisplay(): LinkLineDisplay;
   /** When true, a resolved thread's marker is not drawn (glyph modes only). */
   getHideResolved(): boolean;
-  onMarkerClick(id: string): void;
+  onMarkerClick: (id: string) => void;
 }
 
 /** What the editor knows about one thread, pushed by the plugin after each pane reload. */

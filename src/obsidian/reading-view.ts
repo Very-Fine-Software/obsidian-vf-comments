@@ -43,7 +43,7 @@ export interface ReadingViewOptions {
     sourcePath: string,
     id: string,
   ): { state: ThreadState; entries: number; passage: string | null } | null;
-  onMarkerClick(sourcePath: string, id: string): void;
+  onMarkerClick: (sourcePath: string, id: string) => void;
 }
 
 export const HIDDEN_FOOTNOTE_CLASS = "vf-comments-hidden-footnote";
@@ -120,9 +120,10 @@ function highlightFor(state: ThreadState): RangeSet | null {
     return null;
   let h = highlights.get(state);
   if (!h) {
-    const created = new Highlight();
+    // Newer DOM types give Highlight these methods; the repo's leave them out.
+    const created: Highlight & RangeSet = new Highlight() as Highlight & RangeSet;
     (CSS.highlights as unknown as Map<string, Highlight>).set(HIGHLIGHT_PREFIX + state, created);
-    h = created as unknown as RangeSet;
+    h = created;
     highlights.set(state, h);
   }
   return h;

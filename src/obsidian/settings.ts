@@ -16,6 +16,7 @@ import {
 
 import { BUILD_SEPARATOR, type BuildInfo, buildIdentityParts } from "../core/build-identity";
 import { addRunOnMobileRow } from "./mobile-settings";
+import { markDestructive } from "./confirm-modal";
 import { SEARCHABLE_SETTINGS } from "../core/settings-search";
 import {
   COMMENT_ATTACHMENTS_FOLDER,
@@ -545,7 +546,7 @@ class ReplaceCustomColorsModal extends Modal {
     });
     new Setting(this.contentEl)
       .addButton((b) =>
-        b.setButtonText(`Replace with ${this.presetName}`).setWarning().onClick(() => {
+        markDestructive(b.setButtonText(`Replace with ${this.presetName}`)).onClick(() => {
           this.close();
           this.choose(true);
         }),
@@ -1601,7 +1602,7 @@ export class VfCommentsSettingTab extends PluginSettingTab {
       .setName("Reset to defaults")
       .setDesc("Resets every setting except your name.")
       .addButton((b) =>
-        b.setButtonText("Reset").setWarning().onClick(async () => {
+        markDestructive(b.setButtonText("Reset")).onClick(async () => {
           // The name is kept, and so is a test that is running (its document is
           // still there).
           const { author, agentTest } = this.plugin.settings;

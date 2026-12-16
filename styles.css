@@ -878,6 +878,11 @@
   box-sizing: border-box;
   overflow-y: auto;
 }
+/* The pane sets the height a reply or edit box grows to; unset, the box sizes itself. */
+.vf-comments-compose textarea,
+.vf-comments-edit textarea {
+  height: var(--vf-comments-box-height, auto);
+}
 /* A resting reply box (normal size, empty, not focused) is one line; its
    buttons stay shown. */
 .vf-comments-compose.is-resting textarea {
@@ -1027,14 +1032,18 @@
   background: var(--interactive-accent);
   color: var(--text-on-accent);
   box-shadow: var(--shadow-s);
+  left: var(--vf-comments-reply-bar-left);
+  width: var(--vf-comments-reply-bar-width);
 }
 .vf-comments-reply-bar:hover {
   background: var(--interactive-accent-hover);
 }
 .vf-comments-reply-bar.is-top {
+  top: var(--vf-comments-reply-bar-offset);
   border-radius: 0 0 var(--radius-s) var(--radius-s);
 }
 .vf-comments-reply-bar.is-bottom {
+  bottom: var(--vf-comments-reply-bar-offset);
   border-radius: var(--radius-s) var(--radius-s) 0 0;
 }
 .vf-comments-jump-place {

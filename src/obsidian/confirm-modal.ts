@@ -1,4 +1,4 @@
-import { type App, Modal, Setting } from "obsidian";
+import { type App, type ButtonComponent, Modal, Setting } from "obsidian";
 
 export interface ConfirmOptions {
   title: string;
@@ -35,7 +35,7 @@ class ConfirmModal extends Modal {
         {
           b.setButtonText(this.options.confirm).onClick(() => this.settle(true));
           if (this.options.warning === false) b.setCta();
-          else b.setWarning();
+          else markDestructive(b);
         },
       )
       .addButton((b) =>
@@ -65,4 +65,15 @@ export function askConfirm(
   return new Promise((resolve) =>
     new ConfirmModal(app, options, resolve).open(),
   );
+}
+
+/**
+ * Mark a button as one that destroys something. setDestructive arrived in
+ * Obsidian 1.13.0; on an older app the button gets the class it adds there.
+ */
+export function markDestructive(button: ButtonComponent): ButtonComponent {
+  const withDestructive = button as ButtonComponent & { setDestructive?: () => ButtonComponent };
+  if (typeof withDestructive.setDestructive === "function") return withDestructive.setDestructive();
+  button.buttonEl.addClass("mod-warning");
+  return button;
 }

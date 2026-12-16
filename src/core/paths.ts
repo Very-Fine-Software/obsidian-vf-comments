@@ -65,7 +65,7 @@ export function unsafeVaultPath(value: string): string | null {
   if (segments.some((segment) => segment === ".."))
     return "a .. segment; give a path inside the vault";
   if (segments.some((segment) => segment.startsWith(".")))
-    return "a folder or file whose name starts with a dot (such as .obsidian); give a path among the vault's notes";
+    return "a folder or file whose name starts with a dot (such as Obsidian's settings folder); give a path among the vault's notes";
   return null;
 }
 

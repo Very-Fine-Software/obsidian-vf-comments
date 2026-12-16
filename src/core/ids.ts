@@ -61,8 +61,8 @@ export type RandomSource = () => number;
 
 /** Crypto-quality randomness where the platform has it (Obsidian and Node both do). */
 export const cryptoRandom: RandomSource = () =>
-  globalThis.crypto?.getRandomValues
-    ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+  typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function"
+    ? crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
     : Math.random();
 
 /** `count` characters from `[a-z0-9]`. */

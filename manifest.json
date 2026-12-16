@@ -1,7 +1,7 @@
 {
   "id": "vf-comments",
   "name": "VF Comments",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minAppVersion": "1.8.7",
   "description": "Comment on any passage of a Markdown note. Comments are plain Markdown files, linked from the note by a footnote, shown as cards beside the editor, and readable without the plugin.",
   "author": "Very Fine Software",

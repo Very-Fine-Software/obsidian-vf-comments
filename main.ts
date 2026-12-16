@@ -5164,7 +5164,7 @@ export default class VfCommentsPlugin extends Plugin {
         return edited ? applied : 0;
       },
       removeThread: async () => {
-        if (created) await this.app.vault.delete(created);
+        if (created) await this.app.fileManager.trashFile(created);
       },
     });
     if (outcome !== "forked") {
