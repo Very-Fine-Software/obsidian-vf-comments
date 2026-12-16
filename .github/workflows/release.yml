@@ -32,7 +32,9 @@ jobs:
             exit 1
           fi
 
+      # GitHub stores attestations only for public repositories (and private ones on paid plans).
       - name: Attest the release assets were built here
+        if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v2
         with:
           subject-path: |

@@ -102,26 +102,27 @@ const BLOCKS = "p, li, td, th, h1, h2, h3, h4, h5, h6, dt, dd, blockquote";
 /** Text that is not part of any passage: footnote superscripts and glyphs. */
 const SKIP = "sup.footnote-ref, .vf-comments-glyph";
 
-/** The set-like parts of the Highlight API this module uses (the repo's DOM lib types leave them out). */
-interface RangeSet {
-  add(range: AbstractRange): void;
-  delete(range: AbstractRange): boolean;
-  clear(): void;
-  forEach(fn: (range: AbstractRange) => void): void;
+declare global {
+  /** The set-like parts of the Highlight API this module uses (the repo's DOM lib types leave them out; newer ones have them). */
+  interface Highlight {
+    add(range: AbstractRange): this;
+    delete(range: AbstractRange): boolean;
+    clear(): void;
+    forEach(fn: (range: AbstractRange) => void): void;
+  }
 }
 
-const highlights = new Map<ThreadState, RangeSet>();
+const highlights = new Map<ThreadState, Highlight>();
 /** Each comment's highlight, by rendering of its document and label. */
 // todo: a closed pane's marks stay (detached, unpainted) until a setting change or unload clears them.
 const marks = new Map<string, { state: ThreadState; range: StaticRange }>();
 
-function highlightFor(state: ThreadState): RangeSet | null {
+function highlightFor(state: ThreadState): Highlight | null {
   if (typeof CSS === "undefined" || !("highlights" in CSS) || typeof Highlight === "undefined")
     return null;
   let h = highlights.get(state);
   if (!h) {
-    // Newer DOM types give Highlight these methods; the repo's leave them out.
-    const created: Highlight & RangeSet = new Highlight() as Highlight & RangeSet;
+    const created = new Highlight();
     (CSS.highlights as unknown as Map<string, Highlight>).set(HIGHLIGHT_PREFIX + state, created);
     h = created;
     highlights.set(state, h);

@@ -68,12 +68,11 @@ export function askConfirm(
 }
 
 /**
- * Mark a button as one that destroys something. setDestructive arrived in
- * Obsidian 1.13.0; on an older app the button gets the class it adds there.
+ * Mark a button as one that destroys something, with the class setWarning
+ * added. setWarning is deprecated and its replacement, setDestructive, needs
+ * Obsidian 1.13.0; the class is styled red in every version the plugin supports.
  */
 export function markDestructive(button: ButtonComponent): ButtonComponent {
-  const withDestructive = button as ButtonComponent & { setDestructive?: () => ButtonComponent };
-  if (typeof withDestructive.setDestructive === "function") return withDestructive.setDestructive();
   button.buttonEl.addClass("mod-warning");
   return button;
 }
