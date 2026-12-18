@@ -11,6 +11,7 @@
  */
 
 import { type App, FileView, type View, type WorkspaceLeaf } from "obsidian";
+import { pickDocumentLeaf } from "../core/document-leaf";
 
 import {
   BUBBLE_TEXT,
@@ -153,6 +154,8 @@ export interface DrawingEvents {
   onBubbleSelect(docPath: string, threadId: string): void;
   /** The set of bubbles in an open drawing changed (one dropped, deleted, undone). */
   onBubblesChange(docPath: string): void;
+  /** When `leaf` was last made active (a running count), for choosing between two tabs on one drawing. */
+  leafUsedAt(leaf: WorkspaceLeaf): number | undefined;
 }
 
 interface Watch {
@@ -215,20 +218,20 @@ export class DrawingBridge {
     );
   }
 
-  /** The open Excalidraw view on `docPath` with its canvas up, or null. */
+  /**
+   * The open Excalidraw view on `docPath` with its canvas up, or null. With
+   * the drawing in two tabs, the active one, else the one used last.
+   */
   viewFor(docPath: string): DrawingView | null {
-    for (const leaf of this.app.workspace.getLeavesOfType(
-      EXCALIDRAW_VIEW_TYPE,
-    )) {
-      const view = leaf.view;
-      if (
-        this.isDrawingView(view) &&
-        view.file?.path === docPath &&
-        view.excalidrawAPI
-      )
-        return view;
-    }
-    return null;
+    const candidates = this.app.workspace
+      .getLeavesOfType(EXCALIDRAW_VIEW_TYPE)
+      .filter((leaf) => {
+        const view = leaf.view;
+        return this.isDrawingView(view) && view.file?.path === docPath && !!view.excalidrawAPI;
+      });
+    const active = this.app.workspace.getActiveViewOfType(FileView)?.leaf ?? null;
+    const leaf = pickDocumentLeaf(candidates, active, (l) => this.events.leafUsedAt(l));
+    return leaf && this.isDrawingView(leaf.view) ? leaf.view : null;
   }
 
   private bubblesIn(view: DrawingView): Map<string, SceneElement[]> {

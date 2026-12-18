@@ -2,15 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findHeadings } from "../src/core/headings";
+import { headingKeys } from "../src/core/outline";
 import { legacy } from "./legacy-rules";
 import {
   DEFAULT_CLOSED_PATTERNS,
   DEFAULT_ITEM_PATTERNS,
+  DEFAULT_ITEM_ROWS,
   DEFAULT_REVIEW_ITEM_RULES,
+  MAX_TESTED_HEADING_LENGTH,
   NUMBERED_ITEM_PATTERN,
+  type ReviewItemRules,
   describeHeadingVerdict,
   explainHeading,
   findReviewItems,
+  markSeenByKey,
+  seenItemAt,
 } from "../src/core/review-items";
 
 const line = (heading: string, rules = DEFAULT_REVIEW_ITEM_RULES) => {
@@ -126,4 +132,49 @@ test("the test box and the documents agree on every heading of a document", () =
     const expected = !fromDoc.has(v.text) ? "none" : fromDoc.get(v.text) ? "open" : "closed";
     assert.equal(state, expected, raw);
   }
+});
+
+/** A Review heading whose words are exactly `length` characters long. */
+const reviewHeadingOf = (length: number) => {
+  const tail = " · review";
+  return "x".repeat(length - tail.length) + tail;
+};
+
+test("a heading longer than the cap is never an item, wherever headings are read", () => {
+  const atCap = reviewHeadingOf(MAX_TESTED_HEADING_LENGTH);
+  const overCap = reviewHeadingOf(MAX_TESTED_HEADING_LENGTH + 1);
+  assert.equal(explainHeading(`## ${atCap}`, DEFAULT_REVIEW_ITEM_RULES).state, "review");
+  const over = explainHeading(`## ${overCap}`, DEFAULT_REVIEW_ITEM_RULES);
+  assert.equal(over.state, null);
+  assert.equal(over.tooLong, true);
+  assert.equal(over.text, overCap, "the verdict still shows the heading as typed");
+  assert.match(describeHeadingVerdict(over).detail, new RegExp(`longer than ${MAX_TESTED_HEADING_LENGTH} characters`));
+
+  const doc = `# Log\n\n## ${atCap}\n- [ ] seen\n\n## ${overCap}\n- [ ] seen\n`;
+  const headings = findHeadings(doc);
+  const keys = headingKeys(headings);
+  assert.deepEqual(
+    findReviewItems(doc, headings, DEFAULT_REVIEW_ITEM_RULES).map((i) => i.heading.from),
+    [headings[1].from],
+  );
+  assert.ok(markSeenByKey(doc, keys[1], DEFAULT_REVIEW_ITEM_RULES));
+  assert.equal(markSeenByKey(doc, keys[2], DEFAULT_REVIEW_ITEM_RULES), null);
+  assert.equal(seenItemAt(doc, doc.indexOf(overCap) + overCap.length + 2, DEFAULT_REVIEW_ITEM_RULES), null);
+});
+
+test("a pattern that repeats a repeated group is refused on every path that reads headings", () => {
+  // Refused, the pattern matches nothing; were it run, it would match this
+  // short heading at once, so a lost guard fails here instead of hanging.
+  const rules: ReviewItemRules = {
+    rows: { ...DEFAULT_ITEM_ROWS, review: { patterns: ["(a+)+"], words: [] } },
+    tickedBoxCloses: true,
+  };
+  const heading = "aaa";
+  const verdict = explainHeading(`## ${heading}`, rules);
+  assert.equal(verdict.state, null);
+  assert.deepEqual(verdict.errors.map((e) => e.pattern), ["(a+)+"]);
+  const doc = `# Log\n\n## ${heading}\n- [ ] seen\n`;
+  const keys = headingKeys(findHeadings(doc));
+  assert.equal(markSeenByKey(doc, keys[1], rules), null);
+  assert.equal(seenItemAt(doc, doc.indexOf("- [ ] seen"), rules), null);
 });

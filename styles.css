@@ -603,6 +603,11 @@
   box-shadow: 0 0 0 2px var(--vf-comments-marker-color, var(--interactive-accent));
   transition: box-shadow 0.2s ease-in;
 }
+/* An orphaned comment file a comment link pointed at. */
+.vf-comments-orphan.is-flash {
+  box-shadow: 0 0 0 2px var(--interactive-accent);
+  transition: box-shadow 0.2s ease-in;
+}
 /* The card whose passage holds the editor's cursor: a faint tint, so it reads
    as "here" without touching the state's left edge or a jump's flash ring. */
 .vf-comments-card.is-at-cursor {

@@ -7,6 +7,7 @@ These are the instructions the VF Comments plugin writes into a vault's `AGENTS.
 - **The thread format** is everything above the heading "Beyond the thread format". It follows [SPEC.md](SPEC.md) and is all an agent needs to read and write comments.
 - **Beyond the thread format** holds the plugin's own conventions: decision records and tracked headings ([DECISIONS.md](DECISIONS.md)). The plugin writes it only while its Show tracked headings setting is on (off in a new vault); leave it out if your documents do not use them.
 - **The settings it assumes** are the defaults: comment threads in one `vfcomments/` folder at the vault root, mirroring each document's path; new thread ids `t-xxxxxx`; an agent that has done what a comment asked replies FYI and leaves resolving to the reader. In Obsidian, the plugin's Settings → Agent instructions writes the same text filled from your settings instead.
+- **Linking to a comment**, after the block, says how to build a link that opens a comment in Obsidian. The plugin does not write it into a vault; copy it too if your agent hands people links to comments.
 
 <!-- vf-comments:begin -->
 ## Comment threads (VF Comments)
@@ -92,3 +93,18 @@ Choose by what you need from the reader, not by how important the work feels. If
 
 Under a review or FYI heading you may put one box, `- [ ] seen`, for the reader to tick. A ticked box anywhere under a tracked heading closes it. Closing a review or FYI heading is the reader's to do: never tick that box or change the heading's word yourself.
 <!-- vf-comments:end -->
+
+## Linking to a comment
+
+To hand someone a link that opens a comment in Obsidian, build:
+
+```
+obsidian://vf-comments?vault=<vault name>&thread=<thread id>
+```
+
+- **vault** is the vault's name as Obsidian shows it (the name of the vault's folder), URL-encoded: a space is `%20`, not `+`.
+- **thread** is the thread's id, the `thread:` in its file's frontmatter (and its file name without `.md`), such as `t-k3v9qa`. Never a path.
+
+For a vault named "My Notes": `obsidian://vf-comments?vault=My%20Notes&thread=t-k3v9qa`.
+
+The link opens the document the comment is on, in whichever window holds it, with the comment's card focused in the comments pane. It needs the VF Comments plugin in the vault that opens it; the link only navigates and changes nothing. In the plugin, a card's menu has "Copy link to comment", which builds the same link.

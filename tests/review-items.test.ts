@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { findHeadings, headingIndexAt } from "../src/core/headings";
 import { type JumpWalk, JUMP_SCOPES, itemIsStop, migrateJumpScope, otherJumpScope } from "../src/core/jump";
+import { headingKeys } from "../src/core/outline";
 import { legacy } from "./legacy-rules";
 import {
   DEFAULT_CLOSED_PATTERNS,
@@ -11,11 +12,22 @@ import {
   DEFAULT_OPEN_WORDS,
   DEFAULT_ITEM_PATTERNS,
   DEFAULT_REVIEW_ITEM_RULES,
+  ITEM_STATES,
+  MAX_AGENT_NAME_LENGTH,
+  MAX_OPEN_ENDED_REPEATS,
   MAX_PATTERN_LENGTH,
+  MAX_VARIABLE_PARTS,
   SUPERSEDED_DEFAULT_PATTERNS,
+  type ReviewItemRules,
+  agentPatternMatches,
   compilePatterns,
-  hasNestedRepeat,
+  explainHeading,
+  hasRiskyRepeat,
+  markSeenByKey,
+  openEndedRepeats,
   riskyPattern,
+  seenItemAt,
+  variableParts,
   expandPattern,
   findReviewItems,
   itemsWaitingOnOthers,
@@ -258,15 +270,15 @@ test("the custom layout worked through in DECISIONS.md behaves as it says", () =
   );
 });
 
-test("a pattern that repeats a repeated group, or is very long, is refused before it runs", () => {
+test("a pattern that repeats a risky group, or is very long, is refused before it runs", () => {
   for (const p of [...DEFAULT_ITEM_PATTERNS, ...DEFAULT_CLOSED_PATTERNS])
     assert.equal(riskyPattern(p, expandPattern(p, DEFAULT_ITEM_ROWS)), null, p);
-  assert.equal(hasNestedRepeat("(a+)+$"), true);
-  assert.equal(hasNestedRepeat("(?:\\s*x)*"), true);
-  assert.equal(hasNestedRepeat("((ab)*c){2,}"), true);
-  assert.equal(hasNestedRepeat("(a+)?"), false, "an optional group is bounded");
-  assert.equal(hasNestedRepeat("\\(a+\\)+"), false, "escaped parentheses are not a group");
-  assert.equal(hasNestedRepeat("[(a+)]+"), false, "inside a class nothing groups");
+  assert.equal(hasRiskyRepeat("(a+)+$"), true);
+  assert.equal(hasRiskyRepeat("(?:\\s*x)*"), true);
+  assert.equal(hasRiskyRepeat("((ab)*c){2,}"), true);
+  assert.equal(hasRiskyRepeat("(a+)?"), false, "a group matched at most once is bounded");
+  assert.equal(hasRiskyRepeat("\\(a+\\)+"), false, "escaped parentheses are not a group");
+  assert.equal(hasRiskyRepeat("[(a+)]+"), false, "inside a class nothing groups");
   assert.ok(riskyPattern("x".repeat(MAX_PATTERN_LENGTH + 1)));
 
   const { regexes, errors } = compilePatterns(["(a+)+$", "^D\\d+"]);
@@ -318,4 +330,90 @@ test("the Needs you scope: two choices; the old \"Open items only\" moves to eve
   assert.equal(migrateJumpScope(undefined), "all");
   assert.equal(otherJumpScope("all"), "comments");
   assert.equal(otherJumpScope("comments"), "all");
+});
+
+test("any repeat of a group with a choice or a part that varies is refused", () => {
+  for (const p of [
+    "(a|aa)+", "(a+)+", "(a?)+", "(\\w+\\s?)+", "((a|b)c)*", "(?:x{0,2}y){2,}", "({review}\\s*)+",
+    "(a|aa){1,30}", "(a|b){2}", "(a?){11}", "((a|a){10}){10}", "(a|a){10}(a|a){10}(a|a){10}", "(a+?)+",
+  ])
+    assert.ok(riskyPattern(p, expandPattern(p, DEFAULT_ITEM_ROWS)), p);
+  for (const p of [
+    "^D\\d+", "\\b(review|decide)\\b", "(a+)?", "(?:ab)+?", "[(a|b)]+", "\\(a|b\\)+", "^(?<n>D)\\d+",
+    "(?:Q|D)\\d{1,3}", "((ab){3})+", "^\\d{4}-\\d{2}-\\d{2}", "(a|b)?c",
+  ])
+    assert.equal(riskyPattern(p, expandPattern(p, DEFAULT_ITEM_ROWS)), null, p);
+  for (const state of ITEM_STATES)
+    for (const p of DEFAULT_ITEM_ROWS[state].patterns)
+      assert.equal(riskyPattern(p, expandPattern(p, DEFAULT_ITEM_ROWS)), null, p);
+});
+
+test("a word in two lists, or twice in one, is one choice once the words are put in", () => {
+  const rows = {
+    ...DEFAULT_ITEM_ROWS,
+    open: { patterns: [], words: ["cat", "Cat", " cat "] },
+    closed: { patterns: [], words: ["cat", "done"] },
+  };
+  assert.equal(expandPattern("{open}", rows), "(?:cat)");
+  assert.equal(expandPattern("{state}", rows).match(/cat/gi)?.length, 1);
+});
+
+test("a refused pattern is refused on every path that reads headings", () => {
+  // Each would match its short heading at once were it run, so a lost guard
+  // fails here instead of hanging.
+  for (const [pattern, heading] of [
+    ["(a|aa)+", "aaa"],
+    ["(a?)+", "aaa"],
+    ["(\\w+\\s?)+", "ab cd"],
+    ["(a|a){10}", "aaaaaaaaaa"],
+    [".*.*.*.*x", "x"],
+  ]) {
+    const rules: ReviewItemRules = {
+      rows: { ...DEFAULT_ITEM_ROWS, review: { patterns: [pattern], words: [] } },
+      tickedBoxCloses: true,
+    };
+    const verdict = explainHeading(`## ${heading}`, rules);
+    assert.equal(verdict.state, null, pattern);
+    assert.deepEqual(verdict.errors.map((e) => e.pattern), [pattern]);
+    const doc = `# Log\n\n## ${heading}\n- [ ] seen\n`;
+    const headings = findHeadings(doc);
+    assert.deepEqual(findReviewItems(doc, headings, rules), [], pattern);
+    assert.equal(markSeenByKey(doc, headingKeys(headings)[1], rules), null, pattern);
+    assert.equal(seenItemAt(doc, doc.indexOf("- [ ] seen"), rules), null, pattern);
+  }
+});
+
+test("a pattern with more open-ended repeats than the cap is refused; the shipped defaults are vetted", () => {
+  assert.equal(openEndedRepeats("^a+b*c{2,}[x*+]\\d{2}\\+"), 3);
+  assert.equal(riskyPattern("^a+b*c+"), null);
+  assert.ok(riskyPattern(".*.*.*.*x"));
+  assert.ok(riskyPattern(".*".repeat(MAX_OPEN_ENDED_REPEATS + 1) + "x"));
+});
+
+test("a pattern with too many optional, repeated or alternative parts is refused; every default is under the cap", () => {
+  assert.equal(variableParts("(a|a)".repeat(MAX_VARIABLE_PARTS)), MAX_VARIABLE_PARTS);
+  assert.equal(riskyPattern("(a|a)".repeat(MAX_VARIABLE_PARTS)), null);
+  assert.ok(riskyPattern("(a|a)".repeat(9)));
+  assert.ok(riskyPattern("a?".repeat(9)));
+  assert.equal(variableParts("(?:ab)+?x{3}(?<n>y)"), 1, "group syntax, a lazy mark and a fixed count are not variable");
+  assert.equal(variableParts("a|b"), 1, "a choice at the top level counts once");
+  // A word token counts as one choice, however many words with spaces its list has.
+  const wordy = { ...DEFAULT_ITEM_ROWS, closed: { patterns: [], words: Array.from({ length: 12 }, (_, i) => `on hold ${i}`) } };
+  for (const state of ITEM_STATES)
+    for (const p of DEFAULT_ITEM_ROWS[state].patterns) assert.equal(riskyPattern(p, expandPattern(p, wordy)), null, p);
+  const { errors } = compilePatterns(["a?".repeat(9)]);
+  assert.equal(errors.length, 1, "refused the way every risky pattern is");
+});
+
+test("the agent pattern is never run on an author name over the length cap", () => {
+  let ran = 0;
+  const pattern = /-bot$/i;
+  const counting = { test: (name: string) => (ran++, pattern.test(name)) };
+  const re = Object.assign(new RegExp(pattern), counting);
+  assert.equal(agentPatternMatches(re, "helper-bot"), true);
+  assert.equal(agentPatternMatches(re, "x".repeat(MAX_AGENT_NAME_LENGTH - 4) + "-bot"), true);
+  assert.equal(ran, 2);
+  assert.equal(agentPatternMatches(re, "x".repeat(MAX_AGENT_NAME_LENGTH) + "-bot"), false);
+  assert.equal(ran, 2, "not run on the long name");
+  assert.equal(agentPatternMatches(null, "helper-bot"), false);
 });

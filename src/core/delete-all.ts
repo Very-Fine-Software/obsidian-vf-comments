@@ -4,6 +4,8 @@
  * Obsidian imports.
  */
 
+import { isImageExtension } from "./image-menu";
+
 /** The three kinds of thread a document can list, each removed its own way. */
 export type DeleteAllKind = "passage" | "whole-document" | "drawing";
 
@@ -172,9 +174,34 @@ export function deleteAllConfirmBody(
 
 /**
  * Of the files in a comment's own \`_attachments\` folder that it alone links
- * to, the ones that may go to the trash with it: never a file some comment is
- * about (a PDF kept there and commented on is a document, not an attachment).
+ * to, the ones that may go to the trash with it: only images, by their
+ * extension (what a paste puts there), and never a file some comment is about
+ * (a PDF kept there and commented on is a document, not an attachment).
+ * Anything else in the folder was put there by hand and stays.
  */
 export function attachmentsToTrash(paths: readonly string[], commentedDocuments: ReadonlySet<string>): string[] {
-  return paths.filter((p) => !commentedDocuments.has(p));
+  return paths.filter((p) => !commentedDocuments.has(p) && isImageExtension(extensionOf(p)));
+}
+
+/** The extension of a vault path's file name, without its dot; "" when it has none. */
+function extensionOf(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1) : "";
+}
+
+/**
+ * The confirmation's line naming every image that goes to the trash with the
+ * comment's file (`whose` "its") or the comments' files ("their"), so a
+ * wrong one is seen before it goes; none when there are none. Never cut
+ * short: only the images named here are trashed.
+ */
+export function attachmentsTrashLines(paths: readonly string[], whose: "its" | "their" = "its"): string[] {
+  if (paths.length === 0) return [];
+  const owner = whose === "its" ? "Its" : "Their";
+  const which =
+    paths.length === 1
+      ? `${owner} image, which nothing else links to, goes`
+      : `${owner} images, which nothing else links to, go`;
+  return [`${which} to the trash too: ${paths.join(", ")}.`];
 }

@@ -10,6 +10,7 @@ import { DECLINE, DO_AS_RECOMMENDED } from "./answer-box";
 import { type PathSettings, basename } from "./paths";
 import { SEEN_BODY } from "./review-state";
 import { FYI_MARK } from "./thread-file";
+import { THREAD_LINK_ACTION, THREAD_LINK_PARAM, threadLink } from "./thread-link";
 
 export const NOTE_BEGIN = "<!-- vf-comments:begin -->";
 export const NOTE_END = "<!-- vf-comments:end -->";
@@ -201,9 +202,35 @@ These are the instructions the VF Comments plugin writes into a vault's \`AGENTS
 - **The thread format** is everything above the heading "Beyond the thread format". It follows [SPEC.md](SPEC.md) and is all an agent needs to read and write comments.
 - **Beyond the thread format** holds the plugin's own conventions: decision records and tracked headings ([DECISIONS.md](DECISIONS.md)). The plugin writes it only while its Show tracked headings setting is on (off in a new vault); leave it out if your documents do not use them.
 - **The settings it assumes** are the defaults: comment threads in one \`${defaults.threadsFolder}/\` folder at the vault root, mirroring each document's path; new thread ids \`t-xxxxxx\`; an agent that has done what a comment asked replies FYI and leaves resolving to the reader. In Obsidian, the plugin's Settings → Agent instructions writes the same text filled from your settings instead.
+- **Linking to a comment**, after the block, says how to build a link that opens a comment in Obsidian. The plugin does not write it into a vault; copy it too if your agent hands people links to comments.
 
 ${agentInstructions(defaults)}
+
+${commentLinkInstructions()}
 `;
+}
+
+/**
+ * How an agent outside the plugin builds a comment link, for the standalone
+ * file: the plugin's own note does not carry it, since it is about the
+ * plugin's link handler, not the thread format.
+ */
+function commentLinkInstructions(): string {
+  const example = threadLink("My Notes", "t-k3v9qa");
+  return `## Linking to a comment
+
+To hand someone a link that opens a comment in Obsidian, build:
+
+\`\`\`
+obsidian://${THREAD_LINK_ACTION}?vault=<vault name>&${THREAD_LINK_PARAM}=<thread id>
+\`\`\`
+
+- **vault** is the vault's name as Obsidian shows it (the name of the vault's folder), URL-encoded: a space is \`%20\`, not \`+\`.
+- **${THREAD_LINK_PARAM}** is the thread's id, the \`thread:\` in its file's frontmatter (and its file name without \`.md\`), such as \`t-k3v9qa\`. Never a path.
+
+For a vault named "My Notes": \`${example}\`.
+
+The link opens the document the comment is on, in whichever window holds it, with the comment's card focused in the comments pane. It needs the VF Comments plugin in the vault that opens it; the link only navigates and changes nothing. In the plugin, a card's menu has "Copy link to comment", which builds the same link.`;
 }
 
 /** The whole note the plugin writes: the core, then the plugin part, between the markers. */

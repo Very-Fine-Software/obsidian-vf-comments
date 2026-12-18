@@ -188,6 +188,7 @@ The card's **…** button, or a right-click anywhere on the card outside a text 
 - Edit your last reply.
 - "Open comment file", in a new tab, in Reading view.
 - "Copy comment ID".
+- "Copy link to comment" (see Linking to a comment).
 - Delete.
 - On a copy of a note, "Fork to this note" (see Repair).
 
@@ -303,6 +304,10 @@ Only comment files inside a comments folder move. After renaming the folder sett
 
 "Comment: search comments in the vault" (no default key), or the pane's magnifier, opens a box that finds comments by their words: every word you type must appear in the commented passage, a reply, an author's name or the document's path. Results list the passage, a piece of the text around the first word and the document, most recently answered first; choosing one opens its document with its card. It reads the comment files itself, so it works while they are hidden from Obsidian's search.
 
+## Linking to a comment
+
+`obsidian://vf-comments?vault=<vault>&thread=<id>` opens the document a comment is on, in whichever window it is open in, scrolled to the comment's passage (or bubble) as a card click does, with the comment's card focused in the pane; a card's menu has "Copy link to comment". Without `vault=`, Obsidian sends the link to the vault last used. The id is matched against the names of the vault's comment files and never read as a path, and the link only navigates. A comment whose document no longer points at it opens the pane's "Orphaned comment files" at it; one whose document is gone opens the comment file; an id that is not in the vault says so. The same id on two documents asks which one.
+
 ## Collapse
 
 Each card has a chevron. Resolved comments start collapsed (a setting), except one you are writing in: a comment resolved by someone else while you type a reply stays open with your draft.
@@ -364,7 +369,7 @@ The settings (under Tracked headings) are one table with a row per state, each w
 
 Patterns are regular expressions, one per line, case ignored.
 
-A bad pattern is shown and ignored, and so is one over 200 characters or one that repeats a repeated group such as `(a+)+`, which could hang on a long heading. If matching one document still takes over 50 ms, the rest of its headings are skipped and a notice names the slowest pattern.
+A bad pattern is shown and ignored, and so is one over 200 characters or one that repeats a group holding a choice or a part that varies, such as `(a+)+` or `(a|aa){10}`, or that has more than 3 open-ended repeats (`*`, `+`, `{n,}`; the defaults are exempt) or more than 8 optional, repeated or alternative parts, any of which could hang on a long heading. No pattern is run on a heading over 500 characters, which is never an item. If matching one document still takes over 50 ms, the rest of its headings are skipped and a notice names the slowest pattern.
 
 A pattern names a row's words as `{open}`, `{review}`, `{fyi}` or `{closed}`, and any word in the table as `{state}`, so adding a word needs no regular expression.
 
@@ -630,7 +635,7 @@ While it is on, the rest of the section shows:
 
 ### Agents
 
-"Agent authors" is a pattern for marking agents' comments; names in the form `handle/family/model` are marked anyway, so it can stay empty. "Show agents' models" shows or hides the family and model. A line under them says what they do in this vault: which names count as agents', and whether an agent has commented here yet, naming one.
+"Agent authors" is a pattern for marking agents' comments; names in the form `handle/family/model` are marked anyway, so it can stay empty. The pattern is refused on the same terms as a tracked-heading pattern, and is not run on a name over 100 characters. "Show agents' models" shows or hides the family and model. A line under them says what they do in this vault: which names count as agents', and whether an agent has commented here yet, naming one.
 
 Under **Agent instructions**: what agents do once they have done what a comment asked, and "Instructions file", with Show, Test with your agent, and the status line described under Agents.
 

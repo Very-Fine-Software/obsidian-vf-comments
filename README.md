@@ -2,6 +2,8 @@
 
 _Very Fine Comments, a Very Fine Software production._
 
+**[Add to Obsidian](https://community.obsidian.md/plugins/vf-comments)** · **[Read or implement the spec](https://github.com/Very-Fine-Software/obsidian-vf-comments/blob/main/SPEC.md)**: vf-comments is a general format for comments on Markdown that any editor or tool can read and write; this plugin is one implementation of it.
+
 ![A document with the comments pane open beside it](docs/screenshot-pane.png)
 
 ## What's all this then?
@@ -39,6 +41,10 @@ See [How does it work?](#how-does-it-work) and [Details](#details) below for mor
 
 ## Install
 
+### From the community plugin list
+
+Open [VF Comments in Obsidian's community directory](https://community.obsidian.md/plugins/vf-comments) and choose **Add to Obsidian**, or search for it under Settings → Community plugins → Browse.
+
 ### With BRAT
 
 1. Install and enable the [BRAT](https://github.com/TfTHacker/obsidian42-brat) community plugin.
@@ -46,10 +52,6 @@ See [How does it work?](#how-does-it-work) and [Details](#details) below for mor
 3. Enable **VF Comments** under Settings → Community plugins.
 
 BRAT installs from this repository's GitHub releases and keeps the plugin up to date.
-
-### From the community plugin list
-
-Once VF Comments is listed in Obsidian's community directory, search for it under Settings → Community plugins → Browse.
 
 ### By hand
 

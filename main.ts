@@ -1,5 +1,6 @@
 import { fencedCodeRanges } from "./src/core/code-spans";
 import { type CommentSearchHit, searchComments } from "./src/core/comment-search";
+import { DocumentLeafUse, pickDocumentLeaf } from "./src/core/document-leaf";
 import { claudeHelperOn, setClaudeHelper } from "./src/obsidian/claude-helper";
 import type { Extension } from "@codemirror/state";
 import { EditorView as EditorViewClass, type EditorView } from "@codemirror/view";
@@ -8,6 +9,7 @@ import {
   FileView,
   type WorkspaceLeaf,
   FuzzySuggestModal,
+  type ObsidianProtocolData,
   SuggestModal,
   type MarkdownFileInfo,
   MarkdownView,
@@ -51,7 +53,13 @@ import {
   stripMarkers,
   threadIdsIn,
 } from "./src/core/footnotes";
-import { attachmentsToTrash, deleteAllConfirmBody, deleteAllKind, planDeleteAll } from "./src/core/delete-all";
+import {
+  attachmentsToTrash,
+  attachmentsTrashLines,
+  deleteAllConfirmBody,
+  deleteAllKind,
+  planDeleteAll,
+} from "./src/core/delete-all";
 import {
   type PdfPin,
   type PdfPoint,
@@ -86,12 +94,19 @@ import {
   findReviewItems,
   MATCH_BUDGET_MS,
   itemsWaitingOnOthers,
+  agentPatternMatches,
   markSeenByKey,
   seenItemAt,
 } from "./src/core/review-items";
 import { DOCUMENT_HIGHLIGHTING_HEADING } from "./src/core/settings-text";
 import { type ForkOutcome, runFork } from "./src/core/fork";
 import { formatDateTime, isThreadId, makeThreadId, type IdOptions } from "./src/core/ids";
+import {
+  THREAD_LINK_ACTION,
+  type ThreadLinkCandidate,
+  threadLinkId,
+  threadLinkTarget,
+} from "./src/core/thread-link";
 import { waitForLinkUpdate } from "./src/core/link-update-wait";
 import {
   type ThreadHome,
@@ -177,6 +192,7 @@ import {
   anchorMarksField,
   markerDecorations,
   passageClicks,
+  placeIn,
   placeTracker,
   refreshMarkers,
   setAnchorHighlight,
@@ -203,6 +219,7 @@ import {
 import {
   type BubbleFallback,
   DrawingBridge,
+  EXCALIDRAW_VIEW_TYPE,
 } from "./src/obsidian/drawing-bridge";
 import { PDF_VIEW_TYPE, PdfBridge } from "./src/obsidian/pdf-bridge";
 import { askAuthorName } from "./src/obsidian/name-modal";
@@ -384,6 +401,7 @@ export default class VfCommentsPlugin extends Plugin {
       const pane = this.paneView();
       if (pane?.documentPath === docPath) pane.requestReload();
     },
+    leafUsedAt: (leaf) => this.documentLeafUse.usedAtOf(leaf),
   });
 
   /** The one door to Obsidian's PDF viewer; draws nothing when its internals are missing. */
@@ -398,6 +416,7 @@ export default class VfCommentsPlugin extends Plugin {
       const pane = this.paneView();
       if (pane?.documentPath === docPath) pane.requestReload();
     },
+    leafUsedAt: (leaf) => this.documentLeafUse.usedAtOf(leaf),
   });
 
   /**
@@ -502,9 +521,12 @@ export default class VfCommentsPlugin extends Plugin {
       }),
     );
     this.registerEditorExtension(
-      placeTracker((path, offset, head) => {
+      placeTracker((place, view) => {
+        // With the document in two tabs, only the tab the reader is on moves the pane's place.
+        const chosen = this.markdownViewOf(place.path);
+        if (chosen && editorViewOf(chosen.editor) !== view) return;
         const pane = this.paneView();
-        if (pane?.documentPath === path) pane.setPlace(path, offset, head);
+        if (pane?.documentPath === place.path) pane.setPlace(place.path, place.offset, place.head);
       }),
     );
 
@@ -817,6 +839,7 @@ export default class VfCommentsPlugin extends Plugin {
     );
     this.app.workspace.onLayoutReady(() => this.scheduleSummary());
     this.app.workspace.onLayoutReady(() => void this.offerToHideCommentFiles());
+    this.registerObsidianProtocolHandler(THREAD_LINK_ACTION, (params) => this.openThreadLink(params));
 
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, view) => {
@@ -844,7 +867,10 @@ export default class VfCommentsPlugin extends Plugin {
     this.registerEvent(this.app.workspace.on("layout-change", watchDrawings));
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
-        if (leaf && this.documentPathOf(leaf.view)) this.lastDocumentLeaf = leaf;
+        if (leaf && this.documentPathOf(leaf.view)) {
+          this.documentLeafUse.markUsed(leaf);
+          this.reportPlaceOf(leaf);
+        }
         this.drawings.leafActivated(leaf);
         this.pdfs.leafActivated(leaf);
         watchDrawings();
@@ -1040,8 +1066,102 @@ export default class VfCommentsPlugin extends Plugin {
     return out;
   }
 
+  /**
+   * The comment link, `obsidian://vf-comments?vault=<vault>&thread=<id>`:
+   * open the document the comment is on, with its card focused. Any page can
+   * fire the link, so it only navigates, and the id is matched against the
+   * names of the vault's comment files, never used as a path. A link that
+   * starts Obsidian waits for the workspace to be ready.
+   */
+  private openThreadLink(params: ObsidianProtocolData): void {
+    const id = threadLinkId(params);
+    if (!id) {
+      new Notice("VF Comments: this link does not name a comment.");
+      return;
+    }
+    this.app.workspace.onLayoutReady(() => void this.goToThreadLink(id));
+  }
+
+  private async goToThreadLink(id: string): Promise<void> {
+    const candidates: ThreadLinkCandidate[] = [];
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      if (file.basename !== id) continue;
+      const thread = parseThread(await this.app.vault.cachedRead(file));
+      if (!thread) continue;
+      const doc = this.app.vault.getAbstractFileByPath(thread.doc);
+      const docExists = doc instanceof TFile;
+      const docPointsAt =
+        doc instanceof TFile &&
+        (doc.extension !== "md" || threadIdsIn(await this.app.vault.cachedRead(doc)).has(id));
+      candidates.push({ threadPath: file.path, doc: thread.doc, docExists, docPointsAt });
+    }
+    const target = threadLinkTarget(candidates);
+    switch (target.kind) {
+      case "none":
+        new Notice(`VF Comments: there is no comment ${id} in this vault.`);
+        return;
+      case "one":
+      case "file":
+        await this.goToThreadLinkCandidate(id, target.candidate);
+        return;
+      case "several":
+        new ThreadLinkPicker(this.app, target.candidates, (c) => void this.goToThreadLinkCandidate(id, c)).open();
+        return;
+    }
+  }
+
+  /**
+   * Go to one comment file a link named: its document scrolled to the passage,
+   * with the card focused;
+   * the pane's orphaned files, opened at it, when the document no longer
+   * points at it; the comment file itself when the document is gone.
+   */
+  private async goToThreadLinkCandidate(id: string, candidate: ThreadLinkCandidate): Promise<void> {
+    if (!candidate.docExists) {
+      const file = this.app.vault.getAbstractFileByPath(candidate.threadPath);
+      if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
+      new Notice(`VF Comments: the document comment ${id} is on, ${candidate.doc}, is not in this vault; this is the comment file.`);
+      return;
+    }
+    if (!(await this.revealDocument(candidate.doc))) return;
+    const pane = await this.activatePane();
+    await pane.ensureLoaded(candidate.doc);
+    if (candidate.docPointsAt) {
+      // Scroll the document to the passage (or the bubble), as a card click
+      // does, then put the keyboard in the card.
+      const card = pane.cardsFor(candidate.doc).find((c) => c.thread.id === id);
+      if (card) await this.revealAnchor(card, candidate.doc);
+      pane.focusThread(id);
+      return;
+    }
+    pane.revealOrphan(id);
+    new Notice(`VF Comments: comment ${id} is orphaned: ${candidate.doc} no longer points at it. It is under "Orphaned comment files" in the pane.`);
+  }
+
+  /**
+   * Bring a document forward in whichever window it is open in (a popout
+   * included), or open it in the main area; false when it is not in the vault.
+   */
+  private async revealDocument(path: string): Promise<boolean> {
+    // With the document in two tabs, the one in use (see documentLeafFor).
+    const open = this.documentLeafFor(path, DOCUMENT_VIEW_TYPES);
+    if (open) {
+      await this.revealDocumentLeaf(open);
+      return true;
+    }
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return false;
+    await this.app.workspace.getLeaf(false).openFile(file);
+    return true;
+  }
+
   private async openCommentFromSearch(hit: CommentSearchHit): Promise<void> {
-    await this.openDocument(hit.doc);
+    // In whichever window the document is open, a drawing or a PDF included,
+    // as the comment link does.
+    if (!(await this.revealDocument(hit.doc))) {
+      new Notice(`VF Comments: cannot open ${hit.doc}`);
+      return;
+    }
     const pane = await this.activatePane();
     await pane.setDocument(hit.doc);
     pane.focusThread(hit.id);
@@ -1123,12 +1243,7 @@ export default class VfCommentsPlugin extends Plugin {
         : stripComments(doc);
     } else {
       // An open editor's text over the saved file: it may hold unsaved typing.
-      const open = path
-        ? this.app.workspace
-            .getLeavesOfType("markdown")
-            .map((l) => l.view)
-            .find((v): v is MarkdownView => v instanceof MarkdownView && v.file?.path === path)
-        : undefined;
+      const open = path ? this.markdownViewOf(path) : null;
       const raw = open ? open.editor.getValue() : path ? await this.vaultFileText(path) : null;
       text = raw === null ? null : stripComments(raw);
     }
@@ -1459,7 +1574,7 @@ export default class VfCommentsPlugin extends Plugin {
       threadsDir,
       whenDone: this.settings.agentWhenDone,
       noteFile: await this.agentTestInstructionsFile(),
-      isAgentAuthor: (name) => pattern?.test(name) ?? false,
+      isAgentAuthor: (name) => agentPatternMatches(pattern, name),
     });
     this.refreshPane();
   }
@@ -1697,9 +1812,8 @@ export default class VfCommentsPlugin extends Plugin {
       console.warn(`VF Comments: refused to edit ${path}, which is not a Markdown file`);
       return false;
     }
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (!(view instanceof MarkdownView) || view.file?.path !== path) continue;
+    const view = this.markdownViewOf(path);
+    if (view) {
       this.applyEditsToEditor(view.editor, build(view.editor.getValue()));
       await this.saveEditor(view.editor);
       return true;
@@ -1893,9 +2007,7 @@ export default class VfCommentsPlugin extends Plugin {
   /** An author with provenance (handle/family/model) is an agent; so is one matching the pattern. */
   isAgent(author: string): boolean {
     if (parseAuthor(author).family) return true;
-    return (
-      compileAgentPattern(this.settings.agentPattern)?.test(author) ?? false
-    );
+    return agentPatternMatches(compileAgentPattern(this.settings.agentPattern), author);
   }
 
   /** Open Settings on this plugin's own tab. */
@@ -2696,14 +2808,6 @@ export default class VfCommentsPlugin extends Plugin {
     await this.markItemSeen(file.path, item.key);
   }
 
-  private markdownViewOf(docPath: string): MarkdownView | null {
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (view instanceof MarkdownView && view.file?.path === docPath)
-        return view;
-    }
-    return null;
-  }
 
   private cursorOffsetIn(docPath: string): number | null {
     const view = this.markdownViewOf(docPath);
@@ -2742,8 +2846,58 @@ export default class VfCommentsPlugin extends Plugin {
     return open;
   }
 
-  /** The leaf of the document last made active, in the main window or a popout. */
-  private lastDocumentLeaf: WorkspaceLeaf | null = null;
+  /**
+   * The document leaves in use, in order, in the main window or a popout: the
+   * one record behind both the document the pane follows and the tab a jump
+   * picks (see DocumentLeafUse).
+   */
+  private readonly documentLeafUse = new DocumentLeafUse<WorkspaceLeaf>();
+
+  /**
+   * Bring a document leaf forward and record it as the one in use. Revealing
+   * a leaf in a popout does not make it the active one, and the pane, once it
+   * takes the focus, follows the document leaf used last.
+   */
+  private async revealDocumentLeaf(leaf: WorkspaceLeaf): Promise<void> {
+    await this.app.workspace.revealLeaf(leaf);
+    this.documentLeafUse.markUsed(leaf);
+  }
+
+  /**
+   * The open leaf showing `path` that a jump should go to, among `types`
+   * (Markdown by default): the active one, else the one on it used last, so
+   * with one document in two tabs the pane works on the tab the user is on.
+   */
+  private documentLeafFor(path: string, types: readonly string[] = ["markdown"]): WorkspaceLeaf | null {
+    // Every window's leaves, popouts included.
+    const candidates: WorkspaceLeaf[] = [];
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (types.includes(leaf.view.getViewType()) && this.documentPathOf(leaf.view) === path) candidates.push(leaf);
+    });
+    // With none of them used yet, the first of `types` wins (a drawing's own view before its Markdown).
+    candidates.sort((a, b) => types.indexOf(a.view.getViewType()) - types.indexOf(b.view.getViewType()));
+    const active = this.app.workspace.getActiveViewOfType(FileView)?.leaf ?? null;
+    return pickDocumentLeaf(candidates, active, (leaf) => this.documentLeafUse.usedAtOf(leaf));
+  }
+
+  /**
+   * Tell the pane where the reader is in `leaf`, when it shows the pane's
+   * document: switching between two tabs on one document moves no cursor, so
+   * nothing else would.
+   */
+  private reportPlaceOf(leaf: WorkspaceLeaf): void {
+    const pane = this.paneView();
+    if (!pane || !(leaf.view instanceof MarkdownView) || pane.documentPath !== leaf.view.file?.path) return;
+    const editorView = editorViewOf(leaf.view.editor);
+    const place = editorView ? placeIn(editorView) : null;
+    if (place) pane.setPlace(place.path, place.offset, place.head);
+  }
+
+  /** The Markdown view of `path` a jump should go to (see documentLeafFor), or null. */
+  private markdownViewOf(docPath: string): MarkdownView | null {
+    const view = this.documentLeafFor(docPath)?.view;
+    return view instanceof MarkdownView ? view : null;
+  }
 
   /**
    * The document last in use, for when the pane (or another non-document
@@ -2751,7 +2905,7 @@ export default class VfCommentsPlugin extends Plugin {
    * on screen, in whichever window; else the main area's most recent.
    */
   recentDocumentPath(): string | null {
-    const last = this.lastDocumentLeaf;
+    const last = this.documentLeafUse.lastUsed();
     const lastPath = last?.view.containerEl.isConnected ? this.documentPathOf(last.view) : null;
     return (
       lastPath ??
@@ -3083,14 +3237,11 @@ export default class VfCommentsPlugin extends Plugin {
   private async documentText(path: string): Promise<string | null> {
     // A PDF's bytes are never read as a document's text.
     if (!mayReadDocumentText(path)) return null;
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (view instanceof MarkdownView && view.file?.path === path)
-        // In Reading view the editor is not kept up with the file (a change
-        // written to the file reaches it only when editing resumes); the
-        // view's own text is what is shown.
-        return view.getMode() === "preview" ? view.data : view.editor.getValue();
-    }
+    const view = this.markdownViewOf(path);
+    // In Reading view the editor is not kept up with the file (a change
+    // written to the file reaches it only when editing resumes); the
+    // view's own text is what is shown.
+    if (view) return view.getMode() === "preview" ? view.data : view.editor.getValue();
     const file = this.app.vault.getAbstractFileByPath(path);
     return file instanceof TFile ? this.app.vault.cachedRead(file) : null;
   }
@@ -3977,11 +4128,9 @@ export default class VfCommentsPlugin extends Plugin {
 
   /** Bring the PDF forward and, when the comment has a bubble, scroll to it and select it. */
   private async revealPdfBubble(docPath: string, id: string): Promise<void> {
-    const leaf = this.app.workspace
-      .getLeavesOfType(PDF_VIEW_TYPE)
-      .find((l) => this.documentPathOf(l.view) === docPath);
+    const leaf = this.documentLeafFor(docPath, [PDF_VIEW_TYPE]);
     if (leaf) {
-      await this.app.workspace.revealLeaf(leaf);
+      await this.revealDocumentLeaf(leaf);
     } else {
       const file = this.app.vault.getAbstractFileByPath(docPath);
       if (!(file instanceof TFile)) {
@@ -4142,12 +4291,9 @@ export default class VfCommentsPlugin extends Plugin {
 
   /** Bring the drawing forward and, when the comment has a bubble, select it and bring it into view. */
   private async revealBubble(docPath: string, id: string): Promise<void> {
-    const leaf = this.app.workspace
-      .getLeavesOfType("excalidraw")
-      .concat(this.app.workspace.getLeavesOfType("markdown"))
-      .find((l) => this.documentPathOf(l.view) === docPath);
+    const leaf = this.documentLeafFor(docPath, ["excalidraw", "markdown"]);
     if (leaf) {
-      await this.app.workspace.revealLeaf(leaf);
+      await this.revealDocumentLeaf(leaf);
     } else {
       const file = this.app.vault.getAbstractFileByPath(docPath);
       if (!(file instanceof TFile)) {
@@ -4603,14 +4749,13 @@ export default class VfCommentsPlugin extends Plugin {
    * setting sends deleted files, with the images pasted into it that sit in the `_attachments`
    * folder beside it and that no other file links to. An image anywhere else
    * (Obsidian's attachment setting) is an ordinary attachment and stays.
+   * After a confirmation that named the images (`named`, their paths), only
+   * those go, so nothing goes that the reader was not shown.
    */
-  private async trashThreadFile(card: ThreadCard): Promise<boolean> {
+  private async trashThreadFile(card: ThreadCard, named?: ReadonlySet<string>): Promise<boolean> {
     // Checked again as the file is now, just before it goes.
     if (!(await this.stillOwned(card))) return false;
-    // Never a file some comment is about, even one kept in _attachments.
-    const images = this.imagesOnlyThisThreadUses(card.file).filter((f) =>
-      attachmentsToTrash([f.path], new Set([card.thread.doc, card.listedFor ?? ""])).length > 0,
-    );
+    const images = this.imagesTrashedWith(card).filter((f) => !named || named.has(f.path));
     await this.app.fileManager.trashFile(card.file);
     for (const image of images) {
       try {
@@ -4620,6 +4765,23 @@ export default class VfCommentsPlugin extends Plugin {
       }
     }
     return true;
+  }
+
+  /**
+   * The images that go to the trash with a comment's file (see
+   * attachmentsToTrash): only images, and never a file some comment is
+   * about, even one kept in _attachments.
+   */
+  private imagesTrashedWith(card: ThreadCard): TFile[] {
+    const candidates = this.imagesOnlyThisThreadUses(card.file);
+    const commented = new Set([card.thread.doc, card.listedFor ?? ""]);
+    const going = new Set(attachmentsToTrash(candidates.map((f) => f.path), commented));
+    return candidates.filter((f) => going.has(f.path));
+  }
+
+  /** The paths of the images that go with a comment's file, for a confirmation to name. */
+  private imagePathsTrashedWith(card: ThreadCard): string[] {
+    return this.imagesTrashedWith(card).map((f) => f.path);
   }
 
   /**
@@ -4679,6 +4841,7 @@ export default class VfCommentsPlugin extends Plugin {
       await this.deleteWholeDocumentComment(card, path, size);
       return;
     }
+    const images = keep ? [] : this.imagePathsTrashedWith(card);
     const confirmed = await askConfirm(this.app, {
       title: "Delete this comment?",
       body: [
@@ -4687,6 +4850,7 @@ export default class VfCommentsPlugin extends Plugin {
           ? "Its marker and comment footnote are taken out of the document. Its file is kept (a setting) and will be listed under Orphaned comment files."
           : "Its marker and comment footnote are taken out of the document, and its file is moved to the trash.",
         `File: ${card.file.path}`,
+        ...attachmentsTrashLines(images),
       ],
       confirm: "Delete comment",
     });
@@ -4702,7 +4866,7 @@ export default class VfCommentsPlugin extends Plugin {
       );
       return;
     }
-    if (!(await this.trashThreadFile(card))) return;
+    if (!(await this.trashThreadFile(card, new Set(images)))) return;
     new Notice(`VF Comments: ${id} deleted; its file is in the trash.`);
   }
 
@@ -4718,12 +4882,14 @@ export default class VfCommentsPlugin extends Plugin {
     size: string,
   ): Promise<void> {
     const { id } = card.thread;
+    const images = this.imagePathsTrashedWith(card);
     const confirmed = await askConfirm(this.app, {
       title: "Delete this comment?",
       body: [
         `A comment on the whole document (${id}, ${size}).`,
         "Its link line, if the document has one, is taken out, and its file is moved to the trash.",
         `File: ${card.file.path}`,
+        ...attachmentsTrashLines(images),
         ...(this.settings.keepFileOnDelete
           ? [
               "The keep-the-file setting does not apply here: a kept file would still be the comment.",
@@ -4737,7 +4903,7 @@ export default class VfCommentsPlugin extends Plugin {
     const text = await this.documentText(path);
     if (text !== null && findDefinitions(text).some((d) => d.id === id))
       if (!(await this.editDocument(path, (doc) => removalEdits(doc, id)))) return;
-    if (!(await this.trashThreadFile(card))) return;
+    if (!(await this.trashThreadFile(card, new Set(images)))) return;
     new Notice(`VF Comments: ${id} deleted; its file is in the trash.`);
   }
 
@@ -4756,6 +4922,7 @@ export default class VfCommentsPlugin extends Plugin {
     const placed = card.drawing?.placed === true;
     if (placed && !this.canPlaceBubbles(path)) return;
     const what = card.pdf ? "PDF" : "drawing";
+    const images = this.imagePathsTrashedWith(card);
     const confirmed = await askConfirm(this.app, {
       title: "Delete this comment?",
       body: [
@@ -4766,6 +4933,7 @@ export default class VfCommentsPlugin extends Plugin {
             ? "Its file is moved to the trash, and its bubble goes with it. The PDF is not changed."
             : "Its file is moved to the trash.",
         `File: ${card.file.path}`,
+        ...attachmentsTrashLines(images),
         ...(this.settings.keepFileOnDelete
           ? [
               `The keep-the-file setting does not apply to a ${what}: a kept file would still be the comment.`,
@@ -4778,7 +4946,7 @@ export default class VfCommentsPlugin extends Plugin {
     if (!(await this.stillOwned(card))) return;
     // The file first: if it cannot go, the bubble stays where it was placed,
     // rather than leaving a comment that has lost its place on the drawing.
-    if (!(await this.trashThreadFile(card))) return;
+    if (!(await this.trashThreadFile(card, new Set(images)))) return;
     if (placed) await this.drawings.removeBubble(path, id);
     if (card.pdf) await this.pdfs.refresh(path);
     new Notice(`VF Comments: ${id} deleted; its file is in the trash.`);
@@ -4826,6 +4994,8 @@ export default class VfCommentsPlugin extends Plugin {
     }
     if (plan.counts.drawing > 0 && !this.canPlaceBubbles(path)) return;
     const keep = this.settings.keepFileOnDelete;
+    const trashedCards = plan.take.filter((c) => !(keep && c.kind === "passage"));
+    const images = trashedCards.flatMap((c) => this.imagePathsTrashedWith(c.card));
     const confirmed = await askConfirm(this.app, {
       title: "Delete all comments on this document?",
       body: deleteAllConfirmBody(plan, {
@@ -4834,8 +5004,8 @@ export default class VfCommentsPlugin extends Plugin {
         drawing,
         pdf: listing.pdf === true,
         missing: missing.length,
-        trashed: plan.take.filter((c) => !(keep && c.kind === "passage")).map((c) => c.card.file.path),
-      }),
+        trashed: trashedCards.map((c) => c.card.file.path),
+      }).concat(attachmentsTrashLines(images, "their")),
       confirm:
         plan.take.length === 0
           ? `Remove ${missing.length} marker${missing.length === 1 ? "" : "s"}`
@@ -4856,12 +5026,13 @@ export default class VfCommentsPlugin extends Plugin {
     }
     const failed: string[] = [];
     const folders = new Set<string>();
+    const namedImages = new Set(images);
     let trashed = 0;
     for (const c of plan.take) {
       if (keep && c.kind === "passage") continue;
       const folder = dirname(c.card.file.path);
       try {
-        if (!(await this.trashThreadFile(c.card))) {
+        if (!(await this.trashThreadFile(c.card, namedImages))) {
           failed.push(c.card.file.path);
           continue;
         }
@@ -5053,9 +5224,7 @@ export default class VfCommentsPlugin extends Plugin {
     path: string,
     select: { started: StartedSelection | null; passage: Thread["anchor"] | null } | null = null,
   ): void {
-    const leaf = this.app.workspace
-      .getLeavesOfType("markdown")
-      .find((l) => l.view instanceof MarkdownView && l.view.file?.path === path);
+    const leaf = this.documentLeafFor(path);
     if (!leaf || !(leaf.view instanceof MarkdownView)) return;
     const editor = leaf.view.editor;
     this.app.workspace.setActiveLeaf(leaf, { focus: true });
@@ -5517,12 +5686,10 @@ export default class VfCommentsPlugin extends Plugin {
   }
 
   private async openDocument(path: string): Promise<MarkdownView | null> {
-    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
-      const view = leaf.view;
-      if (view instanceof MarkdownView && view.file?.path === path) {
-        await this.app.workspace.revealLeaf(leaf);
-        return view;
-      }
+    const open = this.documentLeafFor(path);
+    if (open?.view instanceof MarkdownView) {
+      await this.revealDocumentLeaf(open);
+      return open.view;
     }
     const file = this.app.vault.getAbstractFileByPath(path);
     if (!(file instanceof TFile)) return null;
@@ -5532,12 +5699,40 @@ export default class VfCommentsPlugin extends Plugin {
   }
 }
 
+/** Every view a document the pane follows can be open in: Markdown, a drawing, a PDF. */
+const DOCUMENT_VIEW_TYPES: readonly string[] = ["markdown", EXCALIDRAW_VIEW_TYPE, PDF_VIEW_TYPE];
+
 const DELETE_QUOTE_MAX_CHARS = 80;
 
 /** `text` on one line, cut to `max` characters with an ellipsis. */
 function shorten(text: string, max: number): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? flat.slice(0, max - 1) + "…" : flat;
+}
+
+/** Pick which of several comment files a comment link means (the same id on two documents). */
+class ThreadLinkPicker extends FuzzySuggestModal<ThreadLinkCandidate> {
+  constructor(
+    app: VfCommentsPlugin["app"],
+    private readonly candidates: ThreadLinkCandidate[],
+    private readonly onPick: (candidate: ThreadLinkCandidate) => void,
+  ) {
+    super(app);
+    this.setPlaceholder("This comment id is on more than one document: which one?");
+  }
+
+  getItems(): ThreadLinkCandidate[] {
+    return this.candidates;
+  }
+
+  getItemText(candidate: ThreadLinkCandidate): string {
+    const flag = !candidate.docExists ? " (document gone)" : !candidate.docPointsAt ? " (orphaned)" : "";
+    return `${candidate.doc}${flag} · ${candidate.threadPath}`;
+  }
+
+  onChooseItem(candidate: ThreadLinkCandidate): void {
+    this.onPick(candidate);
+  }
 }
 
 /** Pick one of the document's threads by its quote and id. */

@@ -18,6 +18,7 @@
  */
 
 import { type App, FileView, type View, type WorkspaceLeaf } from "obsidian";
+import { pickDocumentLeaf } from "../core/document-leaf";
 
 import { type PdfPin, type PdfPoint, pinStyle, pinsOnPage, pointOnPage } from "../core/pdf";
 import { nodeOf } from "./dom";
@@ -99,6 +100,8 @@ export interface PdfEvents {
   onBubbleClick(docPath: string, id: string): void;
   /** A PDF's viewer came up (or showed another file): its fingerprint is known now. */
   onReady(docPath: string): void;
+  /** When `leaf` was last made active (a running count), for choosing between two tabs on one PDF. */
+  leafUsedAt(leaf: WorkspaceLeaf): number | undefined;
 }
 
 export interface PdfPickHandlers {
@@ -147,10 +150,19 @@ export class PdfBridge {
     return view instanceof FileView && view.getViewType() === PDF_VIEW_TYPE;
   }
 
-  /** The open PDF view showing `docPath` whose internals are reachable, or null. */
+  /**
+   * The open PDF view showing `docPath` whose internals are reachable, or
+   * null. With the PDF in two tabs, the active one, else the one used last.
+   */
   private watchFor(docPath: string): Watch | null {
-    for (const watch of this.watches.values()) if (watch.docPath === docPath) return watch;
-    return null;
+    const candidates = [...this.watches.values()].filter((watch) => watch.docPath === docPath);
+    const active = this.app.workspace.getActiveViewOfType(FileView)?.leaf ?? null;
+    const leaf = pickDocumentLeaf(
+      candidates.map((watch) => watch.view.leaf),
+      active,
+      (l) => this.events.leafUsedAt(l),
+    );
+    return candidates.find((watch) => watch.view.leaf === leaf) ?? null;
   }
 
   /** True when `docPath` is open in a PDF view that bubbles can be drawn on. */

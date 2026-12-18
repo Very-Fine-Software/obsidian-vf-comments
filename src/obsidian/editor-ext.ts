@@ -684,13 +684,31 @@ export function passageClicks(onOpen: (id: string) => void): Extension {
   });
 }
 
+/** A reader's place in a document: the cursor when it is on screen, else the first line in view. */
+export interface DocumentPlace {
+  path: string;
+  offset: number;
+  head: number;
+}
+
+/** Where the reader is in `v` (see DocumentPlace), or null when it shows no file. */
+export function placeIn(v: EditorView): DocumentPlace | null {
+  const path = v.state.field(editorInfoField, false)?.file?.path;
+  if (!path) return null;
+  const rect = v.scrollDOM.getBoundingClientRect();
+  const top = v.lineBlockAtHeight(Math.max(0, rect.top - v.documentTop));
+  const bottom = v.lineBlockAtHeight(Math.max(0, rect.bottom - v.documentTop));
+  const head = v.state.selection.main.head;
+  return { path, offset: head >= top.from && head <= bottom.to ? head : top.from, head };
+}
+
 /**
- * Report the reader's place in a document as they move: the cursor when it is
- * on screen, else the first line in view (they scrolled away from it). At most
- * once a frame; the pane lights the heading of that place's section.
+ * Report the reader's place in a document as they move (see placeIn), with
+ * the editor it came from. At most once a frame; the pane lights the heading
+ * of that place's section.
  */
 export function placeTracker(
-  onPlace: (path: string, offset: number, head: number) => void,
+  onPlace: (place: DocumentPlace, view: EditorView) => void,
 ): Extension {
   let pending: EditorView | null = null;
   const report = (view: EditorView) => {
@@ -703,13 +721,8 @@ export function placeTracker(
       const v = pending;
       pending = null;
       if (!v) return;
-      const path = v.state.field(editorInfoField, false)?.file?.path;
-      if (!path) return;
-      const rect = v.scrollDOM.getBoundingClientRect();
-      const top = v.lineBlockAtHeight(Math.max(0, rect.top - v.documentTop));
-      const bottom = v.lineBlockAtHeight(Math.max(0, rect.bottom - v.documentTop));
-      const head = v.state.selection.main.head;
-      onPlace(path, head >= top.from && head <= bottom.to ? head : top.from, head);
+      const place = placeIn(v);
+      if (place) onPlace(place, v);
     });
   };
   return [

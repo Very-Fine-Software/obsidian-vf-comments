@@ -31,6 +31,7 @@ import {
 } from "../core/card-click";
 import { PANE_MENU_COPY_WITHOUT_COMMENTS, PANE_MENU_OPEN_SETTINGS, firstCommentHint } from "../core/command-names";
 import { type Heading, groupUnderHeadings } from "../core/headings";
+import { threadLink } from "../core/thread-link";
 import { OPEN_IMAGE_HINT, imageMenuItems, isImageExtension } from "../core/image-menu";
 import { REPLY_BAR_TEXT, replyBarDirection, replyTarget } from "../core/reply-bar";
 import { collapseToggle, paneLayoutButtonLabel } from "../core/view-settings";
@@ -705,9 +706,13 @@ export class ThreadPaneView extends ItemView {
 
   /** Scroll to a thread's card, expand it, and focus its compose box after the next render. */
   focusThread(id: string): void {
+    // Ask before marking it pending: a pending comment counts as in use, and
+    // one in use never reads as collapsed, so a folded resolved card would
+    // stay folded with no box to focus.
+    const collapsed = this.isCollapsed(id);
     this.pendingFocus = id;
     const unfolded = this.unfoldTo(id);
-    if (this.isCollapsed(id) || unfolded) {
+    if (collapsed || unfolded) {
       this.collapsed.set(id, false);
       this.render();
     }
@@ -740,6 +745,22 @@ export class ThreadPaneView extends ItemView {
       id,
       () => this.contentEl.querySelector<HTMLElement>(`[data-thread-id="${id}"]`),
       scroll,
+    );
+  }
+
+  /**
+   * Open the orphaned-files section and bring one orphaned comment file's row
+   * into view, lit for a moment (a comment link to an orphan).
+   */
+  revealOrphan(id: string): void {
+    if (!this.orphansOpen) {
+      this.orphansOpen = true;
+      this.render();
+    }
+    this.lightUp(
+      `orphan:${id}`,
+      () => this.contentEl.querySelector<HTMLElement>(`.vf-comments-orphan[data-orphan-id="${id}"]`),
+      "nearest",
     );
   }
 
@@ -1921,6 +1942,8 @@ export class ThreadPaneView extends ItemView {
     for (const card of orphans) {
       const { thread } = card;
       const row = details.createDiv({ cls: "vf-comments-orphan" });
+      row.dataset.orphanId = thread.id;
+      if (this.isLit(`orphan:${thread.id}`)) row.addClass("is-flash");
       const quote = thread.anchor.exact.replace(/\s+/g, " ");
       row.createDiv({
         cls: "vf-comments-quote",
@@ -2896,6 +2919,15 @@ export class ThreadPaneView extends ItemView {
         .setTitle("Copy comment ID")
         .setIcon("copy")
         .onClick(() => void navigator.clipboard.writeText(card.thread.id)),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Copy link to comment")
+        .setIcon("link")
+        .onClick(() => {
+          void navigator.clipboard.writeText(threadLink(this.app.vault.getName(), card.thread.id));
+          new Notice("Comment link copied: it opens this comment in this vault.");
+        }),
     );
     menu.addSeparator();
     menu.addItem((item) =>

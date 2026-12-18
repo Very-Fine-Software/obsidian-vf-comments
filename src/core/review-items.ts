@@ -126,6 +126,17 @@ export const DEFAULT_ITEM_PATTERNS: readonly string[] = [
 export const DEFAULT_REVIEW_PATTERNS: readonly string[] = [endsInWordPattern(WORDS_TOKEN.review)];
 export const DEFAULT_FYI_PATTERNS: readonly string[] = [endsInWordPattern(WORDS_TOKEN.fyi)];
 export const DEFAULT_CLOSED_PATTERNS: readonly string[] = [endsInWordPattern(WORDS_TOKEN.closed)];
+/**
+ * The shipped default patterns, as typed: vetted, so exempt from the cap on
+ * open-ended repeats (each of their repeats sits between `·` marks it cannot
+ * cross). Every other check still applies to them.
+ */
+const VETTED_PATTERNS: ReadonlySet<string> = new Set([
+  ...DEFAULT_ITEM_PATTERNS,
+  ...DEFAULT_REVIEW_PATTERNS,
+  ...DEFAULT_FYI_PATTERNS,
+  ...DEFAULT_CLOSED_PATTERNS,
+]);
 export const DEFAULT_ITEM_ROWS: ItemRows = {
   open: { patterns: DEFAULT_ITEM_PATTERNS, words: DEFAULT_OPEN_WORDS },
   review: { patterns: DEFAULT_REVIEW_PATTERNS, words: DEFAULT_REVIEW_WORDS },
@@ -257,7 +268,9 @@ export function parseWordList(text: string): string[] {
 function alternation(words: readonly string[]): string {
   const escaped = words.map((w) =>
     w.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+"),
-  ).filter((w) => w.length > 0);
+  ).filter((w) => w.length > 0)
+    // Once each, ignoring case as the patterns do: a word in two lists, or twice in one, is still one choice.
+    .filter((w, i, all) => all.findIndex((x) => x.toLowerCase() === w.toLowerCase()) === i);
   // No words: a group that matches nothing, so a pattern using it never fires.
   return escaped.length ? `(?:${escaped.join("|")})` : "(?!)";
 }
@@ -281,52 +294,211 @@ export interface PatternError {
  * Patterns come from the settings file, which anyone who can write the vault
  * can change, and a JavaScript regular expression cannot be stopped once it
  * runs. So a pattern is refused before it runs when it is very long, or when
- * it repeats a group that itself repeats (`(a+)+`), the shape whose matching
- * time doubles with each character of a heading. Slower patterns that pass
- * are bounded per document by `MATCH_BUDGET_MS` in `findReviewItems`.
+ * it repeats a group holding a choice or a part that varies (`(a+)+`,
+ * `(a|aa){10}`; see `hasRiskyRepeat`), the shapes whose matching time
+ * multiplies with each character of a heading. Slower patterns that pass
+ * are bounded per document by `MATCH_BUDGET_MS` in `findReviewItems`, and per
+ * heading by `MAX_TESTED_HEADING_LENGTH`: no pattern runs on a heading longer
+ * than that, which is then never an item, wherever headings are read
+ * (`findReviewItems`, and so `markSeenByKey` and `seenItemAt`, and
+ * `explainHeading`).
  */
 export const MAX_PATTERN_LENGTH = 200;
 export const MATCH_BUDGET_MS = 50;
+export const MAX_TESTED_HEADING_LENGTH = 500;
 
-/** `*`, `+` or `{n,…}` at `i`: a repeat with no small bound. */
-function repeatsAt(src: string, i: number): boolean {
-  const c = src[i];
-  return c === "*" || c === "+" || (c === "{" && /^\{\d+,/.test(src.slice(i)));
+/** True when a heading's words are too long for the patterns to be run on them (see `MAX_TESTED_HEADING_LENGTH`). */
+export function headingTooLongToTest(text: string): boolean {
+  return text.length > MAX_TESTED_HEADING_LENGTH;
 }
 
-/** True when a group containing a repeat is itself repeated, as in `(a+)+` or `(?:\s*x)*`. */
-export function hasNestedRepeat(src: string): boolean {
-  const groups: boolean[] = []; // per open group: does it contain a repeat?
+/** A quantifier: whether it may match more than once, and whether it may match a varying number of times. */
+interface Quantifier {
+  /** Where it ends in the pattern (the index of its last character). */
+  end: number;
+  /** Its maximum is above 1: `*`, `+`, `{n,}`, and `{n}` or `{n,m}` past 1. */
+  repeats: boolean;
+  /** It has no maximum: `*`, `+`, `{n,}`. */
+  openEnded: boolean;
+  /** It may match a varying number of times: anything but a fixed `{n}`. */
+  variable: boolean;
+}
+
+/** The quantifier at `i`, or null when there is none. */
+function quantifierAt(src: string, i: number): Quantifier | null {
+  const c = src[i];
+  if (c === "*" || c === "+") return { end: i, repeats: true, openEnded: true, variable: true };
+  if (c === "?") return { end: i, repeats: false, openEnded: false, variable: true };
+  if (c !== "{") return null;
+  const m = /^\{(\d+)(,(\d*))?\}/.exec(src.slice(i));
+  if (!m) return null;
+  const end = i + m[0].length - 1;
+  const min = Number(m[1]);
+  if (m[2] === undefined) return { end, repeats: min > 1, openEnded: false, variable: false };
+  if (m[3] === "") return { end, repeats: true, openEnded: true, variable: true };
+  const max = Number(m[3]);
+  return { end, repeats: max > 1, openEnded: false, variable: max !== min };
+}
+
+/**
+ * True when a quantifier that can match more than once (`*`, `+`, `{n}`,
+ * `{n,m}`, `{n,}` with a maximum above 1) applies to a group holding a choice
+ * (`|`) or a part that matches a varying number of times (`?`, `*`, `+`,
+ * `{n,m}`), at any depth: `(a|aa)+`, `(a?)+`, `(a+)+`, `(a|a){10}`,
+ * `((ab)*c){2,}`. Those are the shapes whose matching time can multiply with
+ * each character of a heading. A `?` that opens a group's syntax (`(?:`,
+ * `(?=`, `(?<name>`) or makes a quantifier lazy (`+?`) is not a quantifier;
+ * nothing inside a class or after a backslash counts.
+ */
+export function hasRiskyRepeat(src: string): boolean {
+  // Per open group: does it hold a choice or a variable part?
+  const groups: boolean[] = [];
+  const mark = () => {
+    if (groups.length) groups[groups.length - 1] = true;
+  };
   let inClass = false;
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
     if (c === "\\") {
       i++;
-      continue;
-    }
-    if (inClass) {
+    } else if (inClass) {
       if (c === "]") inClass = false;
-      continue;
+    } else if (c === "[") {
+      inClass = true;
+    } else if (c === "(") {
+      groups.push(false);
+      if (src[i + 1] === "?") i++;
+    } else if (c === "|") {
+      mark();
+    } else if (c === ")" && groups.length) {
+      const risky = groups.pop() ?? false;
+      const q = quantifierAt(src, i + 1);
+      if (q?.repeats && risky) return true;
+      if (risky || q?.variable) mark();
+      if (q) i = lazyEnd(src, q.end);
+    } else {
+      const q = quantifierAt(src, i);
+      if (q) {
+        if (q.variable) mark();
+        i = lazyEnd(src, q.end);
+      }
     }
-    if (c === "[") inClass = true;
-    else if (c === "(") groups.push(false);
-    else if (c === ")") {
-      const inner = groups.pop() ?? false;
-      const repeated = repeatsAt(src, i + 1);
-      if (inner && repeated) return true;
-      if ((inner || repeated) && groups.length) groups[groups.length - 1] = true;
-    } else if (repeatsAt(src, i) && groups.length) groups[groups.length - 1] = true;
   }
   return false;
 }
+
+/** Past a lazy `?` right after a quantifier that ends at `i`. */
+function lazyEnd(src: string, i: number): number {
+  return src[i + 1] === "?" ? i + 1 : i;
+}
+
+/**
+ * The most open-ended repeats (`*`, `+`, `{n,}`) a pattern may have as typed.
+ * Side by side they multiply (`.*.*.*.*x` is about n⁴ steps on a heading of n
+ * characters that does not match), so a pattern with more is refused; the
+ * shipped defaults, which have up to five but keep each between `·` marks it
+ * cannot cross, are vetted and exempt (see `VETTED_PATTERNS`).
+ */
+export const MAX_OPEN_ENDED_REPEATS = 3;
+
+/**
+ * The most variable parts (`?`, `*`, `+`, `{n,m}`, `{n,}`) and choice groups
+ * a pattern may have, counted with each `{…}` word token as one choice
+ * whatever its words. Each multiplies the ways a heading can be tried, as in
+ * `(a|a)(a|a)(a|a)…`; the most in a shipped default is 6.
+ */
+export const MAX_VARIABLE_PARTS = 8;
+
+/** What `countParts` finds in a pattern, outside classes and escapes. */
+interface PatternParts {
+  openEndedRepeats: number;
+  /** Variable quantifiers, plus groups (and the top level) holding a `|`. */
+  variableParts: number;
+}
+
+/** Count a pattern's open-ended repeats and variable parts (see the two caps above). */
+function countParts(src: string): PatternParts {
+  const out: PatternParts = { openEndedRepeats: 0, variableParts: 0 };
+  // Per open group, the top level first: does it hold a `|` of its own?
+  const bars = [false];
+  const count = (q: Quantifier) => {
+    if (q.openEnded) out.openEndedRepeats++;
+    if (q.variable) out.variableParts++;
+  };
+  let inClass = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (c === "\\") {
+      i++;
+    } else if (inClass) {
+      if (c === "]") inClass = false;
+    } else if (c === "[") {
+      inClass = true;
+    } else if (c === "(") {
+      bars.push(false);
+      if (src[i + 1] === "?") i++;
+    } else if (c === "|") {
+      bars[bars.length - 1] = true;
+    } else if (c === ")" && bars.length > 1) {
+      if (bars.pop()) out.variableParts++;
+      const q = quantifierAt(src, i + 1);
+      if (q) {
+        count(q);
+        i = lazyEnd(src, q.end);
+      }
+    } else {
+      const q = quantifierAt(src, i);
+      if (q) {
+        count(q);
+        i = lazyEnd(src, q.end);
+      }
+    }
+  }
+  if (bars[0]) out.variableParts++;
+  return out;
+}
+
+/** The open-ended repeats (`*`, `+`, `{n,}`) in a pattern, outside classes and escapes. */
+export function openEndedRepeats(src: string): number {
+  return countParts(src).openEndedRepeats;
+}
+
+/** The variable parts and choice groups in a pattern (see `MAX_VARIABLE_PARTS`). */
+export function variableParts(src: string): number {
+  return countParts(src).variableParts;
+}
+
+/** Stand-in words for counting: each `{…}` token becomes one two-way choice, whatever the reader's word lists hold. */
+const ONE_CHOICE_PER_TOKEN: ItemRows = {
+  open: { patterns: [], words: ["a", "b"] },
+  review: { patterns: [], words: ["a", "b"] },
+  fyi: { patterns: [], words: ["a", "b"] },
+  closed: { patterns: [], words: ["a", "b"] },
+};
 
 /** Why a pattern is refused before it runs (see `MAX_PATTERN_LENGTH`), or null. */
 export function riskyPattern(pattern: string, expanded = pattern): string | null {
   if (pattern.length > MAX_PATTERN_LENGTH)
     return `longer than ${MAX_PATTERN_LENGTH} characters`;
-  if (hasNestedRepeat(expanded))
-    return "it repeats a group that itself repeats, such as (a+)+, which can hang on one long heading";
+  // As typed and as expanded: a `{state}` token is a choice once its words are put in.
+  if (hasRiskyRepeat(pattern) || hasRiskyRepeat(expanded))
+    return "it repeats a group that has a choice or a part that varies in it, such as (a+)+ or (a|aa)+, which can hang on one long heading";
+  if (!VETTED_PATTERNS.has(pattern) && openEndedRepeats(pattern) > MAX_OPEN_ENDED_REPEATS)
+    return `it has more than ${MAX_OPEN_ENDED_REPEATS} open-ended repeats (*, + or {n,}), which can hang on one long heading`;
+  // Counted with each word token as one choice, so a word list with spaces in
+  // its words (each a \s+) never refuses a pattern that uses it.
+  if (variableParts(expandPattern(pattern, ONE_CHOICE_PER_TOKEN)) > MAX_VARIABLE_PARTS)
+    return `it has more than ${MAX_VARIABLE_PARTS} optional, repeated or alternative parts, which can hang on one long heading`;
   return null;
+}
+
+/** The longest author name the agent pattern is run on; a longer one is not an agent by the pattern. */
+export const MAX_AGENT_NAME_LENGTH = 100;
+
+/** True when the compiled agent pattern matches an author name, never running it on a name over `MAX_AGENT_NAME_LENGTH`. */
+export function agentPatternMatches(pattern: RegExp | null, name: string): boolean {
+  if (!pattern || name.length > MAX_AGENT_NAME_LENGTH) return false;
+  return pattern.test(name);
 }
 
 /** Compile patterns, skipping blank lines; a bad or risky one is reported and left out. */
@@ -421,6 +593,7 @@ interface HeadingClass {
  * never disagree with the documents.
  */
 function classifyHeadingText(text: string, rows: CompiledRows, test: PatternTester): HeadingClass {
+  if (headingTooLongToTest(text)) return { row: null, pattern: -1, closed: -1 };
   const first = (set: CompiledPatterns) =>
     set.regexes.findIndex((re, k) => test(re, set.sources[k] ?? re.source, text));
   for (const row of ITEM_ROW_PRECEDENCE) {
@@ -546,6 +719,8 @@ export interface HeadingVerdict {
   tickedBoxCloses: boolean;
   /** Patterns left out because they are invalid or risky, from every row. */
   errors: PatternError[];
+  /** The heading is too long for any pattern to be run on it (see `MAX_TESTED_HEADING_LENGTH`), so it is not an item. */
+  tooLong: boolean;
 }
 
 /** The word of `words` that sits earliest in `matched`, or null. */
@@ -569,6 +744,21 @@ function wordIn(matched: string, words: readonly string[]): string | null {
 export function explainHeading(line: string, rules: ReviewItemRules): HeadingVerdict {
   const text = headingTextOf(line);
   const rows = compileRows(rules.rows);
+  const errors = ITEM_STATES.flatMap((state) => rows[state].errors);
+  if (headingTooLongToTest(text))
+    return {
+      text,
+      state: null,
+      row: null,
+      itemPattern: null,
+      itemWord: null,
+      alsoMatches: [],
+      closedPattern: null,
+      closingWord: null,
+      tickedBoxCloses: rules.tickedBoxCloses,
+      errors,
+      tooLong: true,
+    };
   const verdict = classifyHeadingText(text, rows, untimed);
   const matchOf = (set: CompiledPatterns, index: number) => set.regexes[index]?.exec(text)?.[0] ?? "";
   // For a heading that is not an item, still say when the Closed row matches.
@@ -595,7 +785,8 @@ export function explainHeading(line: string, rules: ReviewItemRules): HeadingVer
     closedPattern: closedHit ? (rows.closed.sources[closedIndex] ?? null) : null,
     closingWord: closedHit ? wordIn(matchOf(rows.closed, closedIndex), rules.rows.closed.words) : null,
     tickedBoxCloses: rules.tickedBoxCloses,
-    errors: ITEM_STATES.flatMap((state) => rows[state].errors),
+    errors,
+    tooLong: false,
   };
 }
 
@@ -608,6 +799,12 @@ export function describeHeadingVerdict(v: HeadingVerdict): {
   detail: string;
 } {
   if (!v.text) return { state: "empty", label: "", detail: "Type or paste a heading to see how it is read." };
+  if (v.tooLong)
+    return {
+      state: "none",
+      label: "Not highlighted",
+      detail: `: it is longer than ${MAX_TESTED_HEADING_LENGTH} characters, and no pattern is run on a heading that long.`,
+    };
   if (v.row === null || v.state === null)
     return {
       state: "none",

@@ -3,7 +3,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { attachmentsToTrash, deleteAllConfirmBody, deleteAllKind, planDeleteAll } from "../src/core/delete-all";
+import {
+  attachmentsToTrash,
+  attachmentsTrashLines,
+  deleteAllConfirmBody,
+  deleteAllKind,
+  planDeleteAll,
+} from "../src/core/delete-all";
 import { planCommentMoves, type PlanThread } from "../src/core/move-plan";
 import { threadFileOwnership } from "../src/core/ownership";
 import { DEFAULT_PATH_SETTINGS, type PathSettings, threadFilePath, threadsDirFor } from "../src/core/paths";
@@ -252,7 +258,7 @@ test("every write to a document in main.ts passes the Markdown-only guard first"
   const body = editDocument.slice(0, editDocument.indexOf("\n  }\n"));
   const guard = body.indexOf("if (!mayEditDocumentText(path))");
   assert.ok(guard > 0, "editDocument refuses a path that is not Markdown");
-  assert.ok(guard < body.indexOf("getLeavesOfType"), "before it looks for an editor");
+  assert.ok(guard < body.indexOf("markdownViewOf("), "before it looks for an editor");
   assert.ok(guard < body.indexOf("vault.process"), "before it reads or writes the file");
   assert.match(body.slice(guard, guard + 200), /return false;/);
   // The one other direct write to a document (marking an item seen) is guarded too.
@@ -273,4 +279,25 @@ test("every write to a document in main.ts passes the Markdown-only guard first"
     "threadFile", // a renamed document's comment files: doc:
   ]);
   assert.doesNotMatch(source, /vault\.(modify|modifyBinary|append)\(|adapter\.(write|append|writeBinary)\(/);
+});
+
+test("deleting a comment trashes only images from its attachments folder, and names them", () => {
+  const folder = "vfcomments/doc/_attachments/";
+  const shot = `${folder}shot.PNG`;
+  const photo = `${folder}photo.jpeg`;
+  const note = `${folder}notes.md`;
+  const script = `${folder}run.sh`;
+  const bare = `${folder}README`;
+  const dotfile = `${folder}.png`;
+  assert.deepEqual(attachmentsToTrash([shot, note, photo, script, bare, dotfile], new Set()), [shot, photo]);
+
+  assert.deepEqual(attachmentsTrashLines([]), []);
+  assert.deepEqual(attachmentsTrashLines([shot]), [
+    `Its image, which nothing else links to, goes to the trash too: ${shot}.`,
+  ]);
+  // Every image is named, however many: only the named ones are trashed.
+  const many = Array.from({ length: 12 }, (_, i) => `${folder}${i}.png`);
+  const [line] = attachmentsTrashLines(many, "their");
+  assert.match(line, /^Their images, which nothing else links to, go to the trash too: /);
+  for (const p of many) assert.ok(line.includes(p), p);
 });
