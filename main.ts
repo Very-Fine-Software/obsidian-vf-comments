@@ -102,6 +102,7 @@ import { DOCUMENT_HIGHLIGHTING_HEADING } from "./src/core/settings-text";
 import { type ForkOutcome, runFork } from "./src/core/fork";
 import { formatDateTime, isThreadId, makeThreadId, type IdOptions } from "./src/core/ids";
 import {
+  documentPointsAt,
   THREAD_LINK_ACTION,
   type ThreadLinkCandidate,
   threadLinkId,
@@ -1090,9 +1091,10 @@ export default class VfCommentsPlugin extends Plugin {
       if (!thread) continue;
       const doc = this.app.vault.getAbstractFileByPath(thread.doc);
       const docExists = doc instanceof TFile;
+      const docText = doc instanceof TFile && doc.extension === "md" ? await this.app.vault.cachedRead(doc) : "";
       const docPointsAt =
         doc instanceof TFile &&
-        (doc.extension !== "md" || threadIdsIn(await this.app.vault.cachedRead(doc)).has(id));
+        documentPointsAt(doc.extension, thread.anchor.exact, () => threadIdsIn(docText), id);
       candidates.push({ threadPath: file.path, doc: thread.doc, docExists, docPointsAt });
     }
     const target = threadLinkTarget(candidates);

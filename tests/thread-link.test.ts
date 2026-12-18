@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  documentPointsAt,
   type ThreadLinkCandidate,
   threadLink,
   threadLinkId,
@@ -70,4 +71,14 @@ test("an existing document beats one that is gone", () => {
   const a = c("x/t-k3x9p2.md", "a.md", true, false);
   const gone = c("z/t-k3x9p2.md", "gone.md", false, false);
   assert.deepEqual(threadLinkTarget([gone, a]), { kind: "one", candidate: a, orphaned: true });
+});
+
+test("a comment with no passage is pointed at while its document exists", () => {
+  const none = () => new Set<string>();
+  // A drawing is a Markdown file with no markers; a whole-document comment has none either.
+  assert.equal(documentPointsAt("md", "", none, "t-k3x9p2"), true);
+  assert.equal(documentPointsAt("pdf", "", none, "t-k3x9p2"), true);
+  // A comment on a passage needs its marker or footnote.
+  assert.equal(documentPointsAt("md", "the dog", none, "t-k3x9p2"), false);
+  assert.equal(documentPointsAt("md", "the dog", () => new Set(["t-k3x9p2"]), "t-k3x9p2"), true);
 });

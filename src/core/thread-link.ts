@@ -37,10 +37,28 @@ export interface ThreadLinkCandidate {
   docExists: boolean;
   /**
    * Whether the document still points at the comment (a marker or a comment
-   * footnote for its id). A drawing or a PDF has no such line; it counts as
-   * pointing when it exists.
+   * footnote for its id). A comment with no passage (a drawing's, a PDF's,
+   * one on a whole document) has no such line; it counts as pointing when the
+   * document exists (documentPointsAt).
    */
   docPointsAt: boolean;
+}
+
+/**
+ * Whether a document still points at a comment. A Markdown document points
+ * at a comment on a passage through its marker or footnote; a comment with no
+ * passage (on a drawing, which is a Markdown file too, or on a whole
+ * document) has no marker to look for, so the document points at it while it
+ * exists, as a PDF does.
+ */
+export function documentPointsAt(
+  extension: string,
+  passage: string,
+  idsInDocument: () => ReadonlySet<string>,
+  id: string,
+): boolean {
+  if (extension !== "md" || passage === "") return true;
+  return idsInDocument().has(id);
 }
 
 export type ThreadLinkTarget =
