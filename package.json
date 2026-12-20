@@ -1,6 +1,6 @@
 {
   "name": "obsidian-vf-comments",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Comment on any passage of a Markdown note. Comments are plain Markdown files, linked from the note by a footnote, shown as cards beside the editor, and readable without the plugin.",
   "main": "main.js",
   "scripts": {

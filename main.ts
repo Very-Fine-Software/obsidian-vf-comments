@@ -2,7 +2,7 @@ import { fencedCodeRanges } from "./src/core/code-spans";
 import { type CommentSearchHit, searchComments } from "./src/core/comment-search";
 import { DocumentLeafUse, pickDocumentLeaf } from "./src/core/document-leaf";
 import { claudeHelperOn, setClaudeHelper } from "./src/obsidian/claude-helper";
-import type { Extension } from "@codemirror/state";
+import { EditorSelection, type Extension } from "@codemirror/state";
 import { EditorView as EditorViewClass, type EditorView } from "@codemirror/view";
 import {
   type Editor,
@@ -260,6 +260,7 @@ import { MobileOffSettingTab } from "./src/obsidian/mobile-settings";
 import { RUN_ON_MOBILE_KEY, runsOnThisDevice } from "./src/core/mobile-gate";
 import { findAnswerBox } from "./src/core/answer-box";
 import { insertDecisionRecord } from "./src/core/decision-record";
+import { landOnTableCell } from "./src/obsidian/table-jump";
 import { AgentNoteModal } from "./src/obsidian/agent-note-modal";
 import { AgentTestModal } from "./src/obsidian/agent-test-modal";
 import {
@@ -5498,7 +5499,12 @@ export default class VfCommentsPlugin extends Plugin {
       editor.scrollIntoView({ from: pos, to: pos }, true);
       return;
     }
-    cm.dispatch({ effects: EditorViewClass.scrollIntoView(from, { y: "start", yMargin: ITEM_JUMP_TOP_MARGIN_PX }) });
+    // The passage as a range, head at its start, so a long line (a table row
+    // in source mode) scrolls sideways to show where the passage starts.
+    const target = to !== undefined && to > from ? EditorSelection.range(to, from) : EditorSelection.cursor(from);
+    cm.dispatch({ effects: EditorViewClass.scrollIntoView(target, { y: "start", yMargin: ITEM_JUMP_TOP_MARGIN_PX }) });
+    // In Live Preview a table is one widget, and the scroll above stops at its top.
+    landOnTableCell(cm, from, ITEM_JUMP_TOP_MARGIN_PX, HIGHLIGHT_MS);
     if (to === undefined || to <= from) return;
     cm.dispatch({ effects: setAnchorHighlight.of({ from, to }) });
     window.setTimeout(() => cm.dispatch({ effects: setAnchorHighlight.of(null) }), HIGHLIGHT_MS);
